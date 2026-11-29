@@ -197,6 +197,9 @@ function listForSpeech(items, day, today) {
   return parts.length > 1 ? `${parts.slice(0, -1).join('; ')}; y ${parts.at(-1)}` : parts[0];
 }
 
+// Citas de Google Calendar (si están conectadas) para un día.
+const dayEvents = (ctx, day) => (ctx.events || []).filter((e) => e.date === day).map((e) => ({ title: e.title, time: e.time }));
+
 export const HELP = [
   'Recuérdame llamar a mamá mañana a las 6',
   'Tengo dentista el jueves a las 10 y avísame una hora antes',
@@ -264,9 +267,11 @@ export function interpret(input, state, now = new Date(), ctx = {}) {
 
   // ¿Qué es lo siguiente?
   if (/^(que (es lo|hay|tengo|me toca) (siguiente|proximo|ahora)|que me toca|cual es (lo|mi) (siguiente|proxim[oa])|lo siguiente|que sigue|que viene ahora)/.test(norm)) {
-    const upcoming = [today, addDays(today, 1)].flatMap((day) => itemsOn(state.items, day)
-      .filter((i) => i.time && !isDone(i, day) && fromKey(day, i.time) >= now - 15 * 60000)
-      .map((i) => ({ i, day })));
+    const upcoming = [today, addDays(today, 1)].flatMap((day) => [
+      ...itemsOn(state.items, day).filter((i) => i.time && !isDone(i, day)),
+      ...dayEvents(ctx, day).filter((e) => e.time),
+    ].filter((i) => fromKey(day, i.time) >= now - 15 * 60000).map((i) => ({ i, day })))
+      .sort((a, b) => fromKey(a.day, a.i.time) - fromKey(b.day, b.i.time));
     if (upcoming.length) {
       const { i, day } = upcoming[0];
       const minutes = Math.round((fromKey(day, i.time) - now) / 60000);
@@ -285,18 +290,25 @@ export function interpret(input, state, now = new Date(), ctx = {}) {
     return say('answer', `${r.item.title}: ${describeWhen(r.item, today)}.`, { focusId: r.item.id });
   }
 
+  // Correo y sincronización con Google
+  if (/\b(correos?|emails?|e-mails?|mails?|gmail|bandeja de entrada)\b/.test(norm) && (QUESTION.test(norm) || /^(dime|lee(me)?|revisa|mira|tengo|hay)\b/.test(norm))) {
+    return say('mail', '');
+  }
+  if (/^(sincroniza(r|lo)?|actualiza (con )?google|sube (todo )?a google|sincronizacion)\b/.test(norm)) return say('sync', '');
+
   // ¿Qué tengo hoy / mañana / esta semana?
   if (QUESTION.test(norm) || /^(dime|lee(me)?|cuentame|repasa|muestrame|revisa)\b/.test(norm)) {
     if (/\b(tengo|hay|agenda|pendientes?|planes?|toca|tareas?|citas?|que hacer)\b/.test(norm)) {
       if (/\bsemana\b/.test(norm)) {
         const days = Array.from({ length: 7 }, (_, n) => addDays(today, n))
-          .map((d) => [d, itemsOn(state.items, d).filter((i) => !isDone(i, d) && !['daily', 'weekdays'].includes(i.repeat))])
+          .map((d) => [d, [...itemsOn(state.items, d).filter((i) => !isDone(i, d) && !['daily', 'weekdays'].includes(i.repeat)), ...dayEvents(ctx, d)]])
           .filter(([, list]) => list.length);
         if (!days.length) return say('answer', 'No tienes nada programado esta semana, aparte de lo diario.');
         return say('answer', days.map(([d, list]) => `${formatDay(d, today)}: ${list.map((i) => i.title).join(', ')}`).join('. ') + '.');
       }
       const day = parseCapture(text, now, { fill: false }).date || today;
-      const list = itemsOn(state.items, day).filter((i) => !isDone(i, day));
+      const list = [...itemsOn(state.items, day).filter((i) => !isDone(i, day)), ...dayEvents(ctx, day)]
+        .sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
       const late = day === today ? carriedOver(state.items, today) : [];
       const label = ['Hoy', 'Mañana'].includes(formatDay(day, today)) ? formatDay(day, today) : `El ${lowerFirst(formatDay(day, today))},`;
       if (!list.length && !late.length) return say('answer', `${label} no tienes nada pendiente.`);

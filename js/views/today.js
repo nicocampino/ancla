@@ -1,7 +1,10 @@
 import { state, commit, saveItem, priorityIds, today, uid } from '../store.js';
 import { h, button, empty, openDialog, toast } from '../dom.js';
 import { itemsOn, carriedOver, unscheduled, routineOn, isDone, alertsFor } from '../lib/schedule.js';
-import { addDays, formatDuration, toTime } from '../lib/dates.js';
+import { addDays, formatDuration, toTime, fromKey } from '../lib/dates.js';
+import { eventsOn } from '../lib/gsync.js';
+import { calendarEvents } from '../google.js';
+import { eventRow, remoteBanner, reconnectBanner, mailCard } from './google.js';
 import { itemRow, section } from './common.js';
 import { notificationsState, unlockAudio, chime } from '../alarms.js';
 
@@ -21,6 +24,10 @@ function nowCard(key) {
     .filter((i) => i.time && !isDone(i, key))
     .map((i) => ({ item: i, alerts: alertsFor(i, key) }))
     .map((x) => ({ ...x, start: x.alerts.find((a) => a.before === 0).at }))
+    // También las citas de tu Google Calendar
+    .concat(eventsOn(calendarEvents(), key).filter((e) => e.time)
+      .map((e) => ({ item: { title: `📅 ${e.title}`, time: e.time, travel: 0, prep: 0 }, start: fromKey(key, e.time).getTime() })))
+    .sort((a, b) => a.start - b.start)
     .find((x) => x.start > now - 15 * 60000);
   const clock = h('p', { class: 'clock', id: 'clock' }, toTime(new Date()));
   if (!next) return h('section', { class: 'now' }, clock, h('p', { class: 'now-title' }, 'No queda nada con hora para hoy.'));
@@ -82,14 +89,18 @@ export function renderToday() {
   const routines = state.routines.filter((r) => routineOn(r, key)).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
   const reviewDue = state.items.length > 3 && (!state.lastReview || Date.now() - state.lastReview > 7 * 86400000);
   const move = (item, date) => saveItem({ ...item, date, time: date ? item.time : null });
+  const gToday = eventsOn(calendarEvents(), key);
 
   return [
     !state.settings.welcomed && welcome(),
+    remoteBanner(),
+    reconnectBanner(),
     nowCard(key),
     button('😵 Estoy bloqueado', unstuck, 'wide'),
     section('Mis 3 de hoy',
       priorities.length ? h('ul', { class: 'items' }, priorities.map((i) => itemRow(i, key, { star: true })))
         : empty('Toca ☆ en hasta 3 cosas. Si hoy solo haces esas, está bien.')),
+    mailCard(),
     carried.length > 0 && section(`Quedó pendiente (${carried.length})`,
       h('p', { class: 'hint' }, 'No pasa nada. Decide qué hacer con cada una.'),
       h('ul', { class: 'items' }, carried.map((i) => itemRow(i, key, {
@@ -103,6 +114,7 @@ export function renderToday() {
       pending.length ? h('ul', { class: 'items' }, pending.map((i) => itemRow(i, key, { star: true }))) : empty('Nada más por ahora.'),
       finished.length > 0 && h('details', null, h('summary', null, `Hecho hoy (${finished.length})`),
         h('ul', { class: 'items' }, finished.map((i) => itemRow(i, key))))),
+    gToday.length > 0 && section('📅 En tu Google Calendar', h('ul', { class: 'items' }, gToday.map(eventRow))),
     routines.length > 0 && section('Rutinas de hoy', h('ul', { class: 'items' }, routines.map((r) => {
       const count = (r.log[key] || []).filter((id) => r.steps.some((s) => s.id === id)).length;
       return h('li', { class: 'item' }, h('a', { class: 'card-link', href: `#/rutinas/${r.id}` },

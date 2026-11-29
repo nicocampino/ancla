@@ -5,6 +5,9 @@ import { addDays, formatDay, toKey } from '../lib/dates.js';
 import { itemRow, section } from './common.js';
 import { editItem, exportItems } from './editor.js';
 import { exportable } from '../lib/ics.js';
+import { eventsOn } from '../lib/gsync.js';
+import { calendarEvents } from '../google.js';
+import { eventRow } from './google.js';
 
 let tab = 'upcoming';
 let query = '';
@@ -18,9 +21,11 @@ export function renderAgenda(rerender) {
   if (tab === 'upcoming') {
     const days = Array.from({ length: 30 }, (_, n) => addDays(key, n))
       // Lo que se repite a diario solo se muestra hoy y mañana para no tapar lo demás.
-      .map((d, n) => [d, itemsOn(state.items, d).filter((i) => n < 2 || !['daily', 'weekdays'].includes(i.repeat))])
-      .filter(([, list]) => list.length);
-    body = days.length ? days.map(([d, list]) => section(formatDay(d, key), h('ul', { class: 'items' }, list.map((i) => itemRow(i, d)))))
+      .map((d, n) => [d, itemsOn(state.items, d).filter((i) => n < 2 || !['daily', 'weekdays'].includes(i.repeat)), eventsOn(calendarEvents(), d)])
+      .filter(([, list, events]) => list.length || events.length);
+    body = days.length ? days.map(([d, list, events]) => section(formatDay(d, key),
+      list.length > 0 && h('ul', { class: 'items' }, list.map((i) => itemRow(i, d))),
+      events.length > 0 && h('ul', { class: 'items' }, events.map(eventRow))))
       : empty('No hay nada programado.');
   } else if (tab === 'inbox') {
     const list = unscheduled(state.items);

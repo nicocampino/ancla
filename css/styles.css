@@ -96,6 +96,12 @@ summary { cursor: pointer; min-height: 36px; font-weight: 600; }
 .examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .examples button { text-align: left; }
 button.chip.danger { color: var(--danger); border-color: var(--danger); }
+.gcal { align-items: center; border-style: dashed; }
+.gcal-time { flex: none; min-width: 56px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); }
+.chip-link { display: inline-flex; align-items: center; min-height: 36px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 99px; text-decoration: none; color: inherit; flex: none; }
+.feature { cursor: pointer; }
+.snippet { margin: 4px 0; color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
+small.bad { color: var(--danger); }
 button.chip.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 .hint.center { text-align: center; }
 .diag-list .diag { justify-content: space-between; align-items: center; gap: 12px; }

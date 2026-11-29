@@ -107,3 +107,12 @@ test('enfoque, deshacer y ayuda', () => {
   assert.equal(run('qué puedes hacer').type, 'help');
   assert.equal(run('avísame a la una').type, 'unknown');
 });
+
+test('incluye citas de Google y entiende correo y sincronizar', () => {
+  const events = [{ title: 'Cena con Laura', date: '2026-11-30', time: '21:00' }, { title: 'Café', date: '2026-11-29', time: '17:00' }];
+  assert.equal(run('¿Qué tengo mañana?', { events }).reply, 'Mañana tienes 3 cosas: a las 8:00, Tomar pastilla; a las 10:00, Dentista; y a las 21:00, Cena con Laura.');
+  assert.equal(run('qué es lo siguiente', { events }).reply, 'Lo siguiente es Café, en 1 hora, hoy a las 17:00.');
+  assert.equal(run('¿tengo correos importantes?').type, 'mail');
+  assert.equal(run('lee mis emails').type, 'mail');
+  assert.equal(run('sincroniza').type, 'sync');
+});

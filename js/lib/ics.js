@@ -4,7 +4,7 @@ import { fromKey, addDays, pad } from './dates.js';
 import { occursOn, isRepeating, routineOn } from './schedule.js';
 
 const DAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
-const escapeText = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+const escapeText = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
 
 // Líneas de 75 bytes como máximo, sin partir caracteres.
 function fold(line) {
@@ -23,7 +23,7 @@ function fold(line) {
 const local = (d) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
 const utc = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 
-function rrule(item) {
+export function rrule(item) {
   if (item.repeat === 'daily') return 'FREQ=DAILY';
   if (item.repeat === 'weekdays') return 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR';
   if (item.repeat === 'weekly') return `FREQ=WEEKLY;BYDAY=${DAYS[fromKey(item.date).getDay()]}`;

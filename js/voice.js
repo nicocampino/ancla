@@ -7,6 +7,7 @@ import { pauseAudio, resumeAudio } from './alarms.js';
 import { startFocus } from './views/focus.js';
 import { unstuck } from './views/today.js';
 import { editItem } from './views/editor.js';
+import { active, tokenValid, linked, fetchMail, syncAll, calendarEvents, reconnect } from './google.js';
 
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 const ctx = { lastId: null };
@@ -299,6 +300,21 @@ function perform(action, text) {
       return undefined;
     case 'undo':
       return runUndo();
+    case 'mail':
+      if (!active('gmail')) return reply('Gmail no está conectado. Puedes conectarlo en Más → Google.', [{ label: 'Abrir Google', fn: () => { closeAssistant(); location.hash = '#/google'; } }]);
+      if (!tokenValid()) return reply('Tengo que renovar el acceso a Google. Toca reconectar y vuelve a preguntarme.', [{ label: 'Reconectar', fn: reconnect }]);
+      add('bot', 'Mirando tu correo…');
+      fetchMail().then((list) => {
+        if (!list.length) return reply('No tienes correos importantes sin leer. 🙌');
+        const top = list.slice(0, 3).map((m) => `${m.from}: ${m.subject}`).join('; ');
+        return reply(`Tienes ${list.length === 1 ? 'un correo importante' : `${list.length} correos importantes`} sin leer. ${top}.`, [{ label: 'Ver correos', fn: () => { closeAssistant(); location.hash = '#/correo'; } }]);
+      }).catch(() => reply('No pude leer el correo ahora. Comprueba la conexión.'));
+      return undefined;
+    case 'sync':
+      if (!linked()) return reply('Google no está conectado. Puedes conectarlo en Más → Google.');
+      if (!tokenValid()) return reply('Tengo que renovar el acceso a Google.', [{ label: 'Reconectar', fn: reconnect }]);
+      syncAll().then(() => reply('Listo, todo sincronizado con Google.'));
+      return undefined;
     case 'help':
       if (panel) panel.examples.open = true;
       return reply(action.reply);
@@ -313,7 +329,7 @@ export function handle(text, forceId) {
   if (!clean) return;
   if (!forceId) add('me', clean);
   try {
-    perform(interpret(clean, state, new Date(), { lastId: ctx.lastId, forceId }), clean);
+    perform(interpret(clean, state, new Date(), { lastId: ctx.lastId, forceId, events: calendarEvents() }), clean);
   } catch (error) {
     console.error(error);
     reply('Algo falló al entender eso. Prueba a decirlo de otra forma.');

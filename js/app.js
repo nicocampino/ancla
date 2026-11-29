@@ -12,10 +12,15 @@ import { renderFocus, tickFocus } from './views/focus.js';
 import { renderMore, renderAssistantHelp, renderLists, renderPlaces, renderPlans, renderReview, renderSettings } from './views/more.js';
 import { renderGuide } from './views/guide.js';
 import { openAssistant, unlockSpeech, renderVoiceSetup } from './voice.js';
+import { consumeRedirect, startGoogle, onGoogleChange } from './google.js';
+import { renderGoogle, renderMail } from './views/google.js';
+
+// Si volvemos de iniciar sesión en Google, se recoge el acceso antes de pintar nada.
+const googleReturn = consumeRedirect();
 
 const ROUTES = {
   hoy: renderToday, agenda: renderAgenda, rutinas: renderRoutines, enfoque: renderFocus, mas: renderMore,
-  asistente: renderAssistantHelp, voz: renderVoiceSetup, listas: renderLists, donde: renderPlaces, planes: renderPlans, revision: renderReview, guia: renderGuide, ajustes: renderSettings,
+  asistente: renderAssistantHelp, voz: renderVoiceSetup, google: renderGoogle, correo: renderMail, listas: renderLists, donde: renderPlaces, planes: renderPlans, revision: renderReview, guia: renderGuide, ajustes: renderSettings,
 };
 const NAV = [['hoy', '☀️', 'Hoy'], ['agenda', '🗓️', 'Agenda'], ['rutinas', '🔁', 'Rutinas'], ['enfoque', '⏱️', 'Enfoque'], ['mas', '☰', 'Más']];
 
@@ -114,6 +119,18 @@ document.addEventListener('keydown', unlockOnce, true);
 
 render();
 checkAlarms();
+if (googleReturn && !googleReturn.silent) {
+  toast(googleReturn.ok ? '✅ Google conectado. Sincronizando…'
+    : googleReturn.error === 'access_denied' ? 'No se dio permiso. Puedes intentarlo otra vez cuando quieras.'
+      : 'No se pudo conectar con Google. Inténtalo otra vez.');
+}
+// Al cambiar algo de Google se redibuja la pantalla, salvo si estás escribiendo.
+let googleRedraw = null;
+onGoogleChange(() => {
+  clearTimeout(googleRedraw);
+  googleRedraw = setTimeout(() => { if (['hoy', 'agenda', 'google', 'correo'].includes(route().name) && !busy()) render(); }, 300);
+});
+startGoogle();
 if (store.loadError) toast(store.loadError);
 
 let seconds = 0;

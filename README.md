@@ -26,6 +26,7 @@ npm test
 | **Rutinas** | Mañana, noche, reinicio de 10 minutos o tus propias rutinas, con avisos y un modo paso a paso que enseña una sola cosa. |
 | **Enfoque** | Temporizador visual, campo para aparcar distracciones y comparación de lo calculado con lo real. |
 | **Asistente de voz** (🎙️ en la barra) | Habla para apuntar, mover, posponer, cambiar avisos, trayecto y preparación, marcar como hecho, borrar (con confirmación) o preguntar «¿qué tengo mañana?». Responde en voz alta y cada cambio se puede deshacer. |
+| **Google** (Más → 🔗 Google) | Tareas con fecha → calendario «Ancla» de Google Calendar con sus avisos (suenan con Ancla cerrada); tus citas de Calendar en Hoy, Agenda y el asistente; copia automática en Drive; correos importantes de Gmail convertibles en tarea. |
 | **Más** | Listas antes de salir, «¿Dónde lo dejé?», planes «si… entonces», revisión semanal, guía sobre el TDAH, avisos y copias de seguridad. |
 
 Cada tarea admite repetición, avisos previos, minutos de trayecto y de preparación (para avisar de cuándo salir), una estimación de duración, pasos y notas. La medicación tiene un tipo propio que registra la hora de la toma.
@@ -51,6 +52,19 @@ Instalada así, funciona sin conexión y el navegador no borra sus datos por fal
 
 Ancla interpreta las órdenes **en el propio dispositivo**: no usa ninguna IA externa ni envía tus tareas a un servidor. El paso de voz a texto lo hace el sistema (en iPhone, el dictado de Apple; en Chrome, Google), igual que al dictar en cualquier app. Si el navegador no deja escuchar directamente, el asistente abre un campo de texto y puedes dictar con el micrófono del teclado.
 
+## Google (Calendar, Drive y Gmail)
+
+Ancla se conecta sin servidor: el inicio de sesión de Google devuelve un acceso que se guarda solo en ese dispositivo, dura una hora y se renueva al abrir la app.
+
+| Permiso | Para qué | Tipo |
+|---|---|---|
+| `calendar.app.created` | Crear y gestionar **solo** el calendario «Ancla» | — |
+| `calendar.events.readonly` | Leer tus citas para mostrarlas | sensible |
+| `drive.appdata` | Copia en una carpeta oculta que solo ve Ancla | no sensible |
+| `gmail.readonly` | Ver correos importantes sin leer (nunca envía ni borra) | restringido |
+
+El proyecto de Google Cloud es `ancla-516216`, en modo **prueba**: solo pueden conectarse los usuarios de prueba añadidos en *Google Auth Platform → Público*. Por el permiso de Gmail, Google muestra «app no verificada». El ID de cliente está en `js/config.js` y es público; el secreto de cliente no se usa.
+
 ## Datos
 
 Se guardan en el `localStorage` del navegador, solo en ese dispositivo. Si borras los datos del navegador, se pierden. Usa **Más → Avisos y datos → Guardar copia** con frecuencia.
@@ -63,6 +77,7 @@ js/app.js          navegación, barra de captura, reloj
 js/store.js        estado y guardado
 js/alarms.js       motor de avisos
 js/voice.js        asistente de voz (micrófono, voz, conversación)
+js/google.js       conexión con Google: acceso, Calendar, Drive y Gmail
 js/lib/            lógica pura y probada: frases, órdenes del asistente, calendario, avisos, .ics
 js/views/          pantallas
 tests/             pruebas (node --test)

@@ -108,6 +108,6 @@ test('calendario .ics válido con alarmas', () => {
   assert.match(ics, /TRIGGER:-PT20M/);
   assert.match(ics, /DTSTART:20261130T100000/);
   assert.match(ics, /RRULE:FREQ=WEEKLY;BYDAY=MO,WE/);
-  assert.match(ics.replace(/\r\n /g, ''), /Dentista\\, revisión\;/);
+  assert.match(ics.replace(/\r\n /g, ''), /Dentista\\, revisión\\;/);
   for (const line of ics.split('\r\n')) assert.ok(Buffer.byteLength(line) <= 75, line);
 });
