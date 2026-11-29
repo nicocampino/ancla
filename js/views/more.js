@@ -12,6 +12,7 @@ import { HELP } from '../lib/assistant.js';
 
 const MENU = [
   ['#/asistente', '🎙️ Asistente de voz', 'Apunta, mueve y ajusta avisos hablando'],
+  ['#/voz', '🔧 Configurar voz', 'Da permiso al micrófono y prueba que te oye'],
   ['#/listas', '🎒 Listas antes de salir', 'Repasa lo que no puedes dejarte'],
   ['#/donde', '🔍 ¿Dónde lo dejé?', 'Apunta dónde guardas las cosas'],
   ['#/planes', '🧭 Planes «si… entonces»', 'Decide ahora lo que harás después'],
@@ -33,7 +34,8 @@ function adder(id, placeholder, onAdd) {
 export function renderAssistantHelp() {
   return [back(), h('h1', null, 'Asistente de voz'),
     h('p', null, 'Toca 🎙️ en la barra de abajo y di lo que necesitas. Te responde en voz alta y cada cambio se puede deshacer.'),
-    button('🎙️ Hablar ahora', () => openAssistant(), 'primary large wide'),
+    button('🎙️ Hablar ahora', () => openAssistant(), 'primary large wide', { 'data-voice': '' }),
+    h('p', null, '¿No te oye? ', h('a', { href: '#/voz' }, 'Configurar voz: permisos y prueba del micrófono'), '.'),
     !canListen() && h('p', { class: 'warn' }, 'Este navegador no deja escuchar directamente. El asistente abrirá un campo de texto: toca el micrófono del teclado para dictar.'),
     section('Ejemplos', h('ul', null, HELP.map((text) => h('li', null, `«${text}»`)))),
     section('Bueno saber',

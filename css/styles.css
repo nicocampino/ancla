@@ -96,6 +96,16 @@ summary { cursor: pointer; min-height: 36px; font-weight: 600; }
 .examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .examples button { text-align: left; }
 button.chip.danger { color: var(--danger); border-color: var(--danger); }
+button.chip.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.hint.center { text-align: center; }
+.diag-list .diag { justify-content: space-between; align-items: center; gap: 12px; }
+.diag-list .diag span { color: var(--muted); }
+.diag-list .diag strong { text-align: right; overflow-wrap: anywhere; }
+strong.ok { color: var(--accent); }
+strong.bad { color: var(--danger); }
+.ok-box { background: var(--soft); border-left: 4px solid var(--accent); border-radius: 8px; padding: 10px 12px; }
+.ok-box p, .warn p { margin: 0 0 6px; }
+.warn ol, .ok-box ol { margin: 6px 0 0; padding-left: 20px; }
 #capture-preview { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 8px 14px 0; font-size: .9rem; }
 .past { color: var(--danger); }
 #nav { display: grid; grid-template-columns: repeat(5, 1fr); }

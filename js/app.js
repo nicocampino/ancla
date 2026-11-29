@@ -11,11 +11,11 @@ import { renderRoutines } from './views/routines.js';
 import { renderFocus, tickFocus } from './views/focus.js';
 import { renderMore, renderAssistantHelp, renderLists, renderPlaces, renderPlans, renderReview, renderSettings } from './views/more.js';
 import { renderGuide } from './views/guide.js';
-import { openAssistant } from './voice.js';
+import { openAssistant, unlockSpeech, renderVoiceSetup } from './voice.js';
 
 const ROUTES = {
   hoy: renderToday, agenda: renderAgenda, rutinas: renderRoutines, enfoque: renderFocus, mas: renderMore,
-  asistente: renderAssistantHelp, listas: renderLists, donde: renderPlaces, planes: renderPlans, revision: renderReview, guia: renderGuide, ajustes: renderSettings,
+  asistente: renderAssistantHelp, voz: renderVoiceSetup, listas: renderLists, donde: renderPlaces, planes: renderPlans, revision: renderReview, guia: renderGuide, ajustes: renderSettings,
 };
 const NAV = [['hoy', '☀️', 'Hoy'], ['agenda', '🗓️', 'Agenda'], ['rutinas', '🔁', 'Rutinas'], ['enfoque', '⏱️', 'Enfoque'], ['mas', '☰', 'Más']];
 
@@ -100,8 +100,17 @@ setupCapture();
 document.getElementById('voice-button').addEventListener('click', () => openAssistant());
 subscribe(() => { render(); if (store.saveFailed) toast('⚠️ No se pudo guardar. Libera espacio y guarda una copia.'); });
 window.addEventListener('hashchange', () => { render(); main.focus({ preventScroll: true }); });
-document.addEventListener('pointerdown', unlockAudio, { once: true });
-document.addEventListener('keydown', unlockAudio, { once: true });
+// Desbloquea sonido y voz con el primer toque, salvo si es el micrófono:
+// en iPhone, reproducir audio justo antes de escuchar impide reconocer la voz.
+const unlockOnce = (e) => {
+  if (e.target?.closest?.('[data-voice]')) return;
+  unlockAudio();
+  unlockSpeech();
+  document.removeEventListener('pointerdown', unlockOnce, true);
+  document.removeEventListener('keydown', unlockOnce, true);
+};
+document.addEventListener('pointerdown', unlockOnce, true);
+document.addEventListener('keydown', unlockOnce, true);
 
 render();
 checkAlarms();
@@ -116,7 +125,8 @@ setInterval(() => {
   if (seconds % 5 === 0) checkAlarms();
   if (seconds % 30 === 0 && ['hoy', 'agenda'].includes(route().name) && !busy()) render();
 }, 1000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkAlarms(); if (!busy()) render(); } });
+// En «Configurar voz» no se redibuja: los avisos de permiso del iPhone no deben borrar el resultado de la prueba.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkAlarms(); if (!busy() && route().name !== 'voz') render(); } });
 
 navigator.storage?.persist?.().catch(() => {});
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

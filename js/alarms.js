@@ -12,6 +12,15 @@ export function unlockAudio() {
   if (audio.state === 'suspended') audio.resume();
 }
 
+// El micrófono del iPhone no arranca bien si hay audio activo: se pausa mientras se escucha.
+let pausedForMic = false;
+export function pauseAudio() {
+  if (audio && audio.state === 'running') { pausedForMic = true; audio.suspend().catch(() => {}); }
+}
+export function resumeAudio() {
+  if (audio && pausedForMic) { pausedForMic = false; audio.resume().catch(() => {}); }
+}
+
 export function chime() {
   if (!state.settings.sound || !audio || audio.state !== 'running') return;
   [660, 880, 1100].forEach((freq, i) => {
