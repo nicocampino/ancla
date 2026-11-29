@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'">
+  <meta name="theme-color" content="#1f6f6b">
+  <meta name="apple-mobile-web-app-title" content="Ancla">
+  <title>Ancla</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/styles.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <main id="view" tabindex="-1"></main>
+  <div id="toast" role="status" hidden></div>
+  <footer id="bottom">
+    <div id="capture-preview" aria-live="polite" hidden></div>
+    <form id="capture" autocomplete="off">
+      <input id="capture-input" maxlength="200" placeholder="Apunta lo que sea…" aria-label="Apuntar algo" enterkeyhint="done">
+      <button type="submit" class="primary" aria-label="Guardar">＋</button>
+    </form>
+    <nav id="nav" aria-label="Secciones"></nav>
+  </footer>
+  <noscript>Ancla necesita JavaScript.</noscript>
+</body>
+</html>

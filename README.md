@@ -1,0 +1,60 @@
+# Ancla ⚓
+
+App web para **no olvidar** y **organizar el día** con TDAH. Funciona en el navegador y se puede instalar en el teléfono. No tiene cuenta, servidor de datos ni dependencias.
+
+La base científica de cada función está en [docs/INVESTIGACION.md](docs/INVESTIGACION.md).
+
+## Arrancar
+
+```bash
+npm start
+```
+
+Abre http://localhost:4173. Para las pruebas:
+
+```bash
+npm test
+```
+
+## Qué incluye
+
+| Pantalla | Para qué |
+|---|---|
+| **Barra de captura** (siempre abajo) | Apuntar en segundos: «llamar al dentista mañana a las 10», «pastilla todos los días a las 8», «sacar la ropa en 20 minutos». Enseña lo que entendió antes de guardar. |
+| **Hoy** | Reloj, cuenta atrás a lo siguiente («Prepárate en…», «Sal en…»), 3 prioridades, lo atrasado sin culpa, rutinas y botón «Estoy bloqueado». |
+| **Agenda** | Próximos 30 días, bandeja sin fecha, búsqueda y exportación al calendario. |
+| **Rutinas** | Mañana, noche, reinicio de 10 minutos o tus propias rutinas, con avisos y un modo paso a paso que enseña una sola cosa. |
+| **Enfoque** | Temporizador visual, campo para aparcar distracciones y comparación de lo calculado con lo real. |
+| **Más** | Listas antes de salir, «¿Dónde lo dejé?», planes «si… entonces», revisión semanal, guía sobre el TDAH, avisos y copias de seguridad. |
+
+Cada tarea admite repetición, avisos previos, minutos de trayecto y de preparación (para avisar de cuándo salir), una estimación de duración, pasos y notas. La medicación tiene un tipo propio que registra la hora de la toma.
+
+## ⚠️ Límite importante: los avisos
+
+Los avisos de Ancla (pantalla, sonido, vibración y notificación) **solo funcionan con la app abierta**. Ninguna app web puede programar alarmas locales fiables con el navegador cerrado, y en iPhone haría falta un servidor de notificaciones.
+
+Para lo que no puedes olvidar, usa **«📲 Al calendario del teléfono»**. Genera un archivo `.ics` con alarmas que tu calendario hará sonar aunque Ancla esté cerrada. **Haz una prueba** la primera vez: algunos calendarios importan sin alarmas. Los cambios posteriores en Ancla no se pasan solos al calendario.
+
+## Usarla en el teléfono
+
+1. Publícala en cualquier hosting estático con HTTPS (GitHub Pages, Netlify…), copiando `index.html`, `sw.js`, `manifest.webmanifest`, `css/`, `js/` e `icons/`.
+2. Ábrela en el teléfono y añádela a la pantalla de inicio. Así funciona sin conexión.
+
+## Datos
+
+Se guardan en el `localStorage` del navegador, solo en ese dispositivo. Si borras los datos del navegador, se pierden. Usa **Más → Avisos y datos → Guardar copia** con frecuencia.
+
+## Estructura
+
+```
+index.html, css/styles.css, sw.js, manifest.webmanifest
+js/app.js          navegación, barra de captura, reloj
+js/store.js        estado y guardado
+js/alarms.js       motor de avisos
+js/lib/            lógica pura y probada: frases, calendario, avisos, .ics
+js/views/          pantallas
+tests/             pruebas (node --test)
+docs/              investigación
+```
+
+Ancla es un apoyo y **no sustituye** el diagnóstico ni el tratamiento profesional.

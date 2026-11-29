@@ -1,0 +1,11 @@
+{
+  "name": "ancla",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Ancla: apoyo para la memoria y la organización diaria con TDAH",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/*.test.mjs"
+  }
+}

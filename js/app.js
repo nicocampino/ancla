@@ -1,0 +1,120 @@
+import { state, subscribe, saveItem, newItem, loadError, saveFailed } from './store.js';
+import * as store from './store.js';
+import { h, button, toast } from './dom.js';
+import { parseCapture } from './lib/parser.js';
+import { formatDay, toKey, toTime } from './lib/dates.js';
+import { checkAlarms, unlockAudio } from './alarms.js';
+import { editItem } from './views/editor.js';
+import { renderToday } from './views/today.js';
+import { renderAgenda } from './views/agenda.js';
+import { renderRoutines } from './views/routines.js';
+import { renderFocus, tickFocus } from './views/focus.js';
+import { renderMore, renderLists, renderPlaces, renderPlans, renderReview, renderSettings } from './views/more.js';
+import { renderGuide } from './views/guide.js';
+
+const ROUTES = {
+  hoy: renderToday, agenda: renderAgenda, rutinas: renderRoutines, enfoque: renderFocus, mas: renderMore,
+  listas: renderLists, donde: renderPlaces, planes: renderPlans, revision: renderReview, guia: renderGuide, ajustes: renderSettings,
+};
+const NAV = [['hoy', '☀️', 'Hoy'], ['agenda', '🗓️', 'Agenda'], ['rutinas', '🔁', 'Rutinas'], ['enfoque', '⏱️', 'Enfoque'], ['mas', '☰', 'Más']];
+
+const main = document.getElementById('view');
+const nav = document.getElementById('nav');
+let lastRoute = '';
+
+function route() {
+  const [name = 'hoy', ...args] = location.hash.replace(/^#\/?/, '').split('/');
+  return { name: ROUTES[name] ? name : 'hoy', args };
+}
+
+function render() {
+  const { name, args } = route();
+  const changed = lastRoute !== location.hash;
+  lastRoute = location.hash;
+  // Al redibujar la misma pantalla se conserva lo que se estaba escribiendo.
+  const active = document.activeElement;
+  const keep = !changed && active && main.contains(active) && active.id ? { id: active.id, value: active.value } : null;
+  const open = changed ? [] : [...main.querySelectorAll('details')].map((d) => d.open);
+  const parked = !changed ? document.getElementById('park')?.value : '';
+  main.replaceChildren(...[ROUTES[name](render, ...args)].flat(Infinity).filter(Boolean));
+  main.querySelectorAll('details').forEach((d, i) => { if (open[i]) d.open = true; });
+  if (parked && document.getElementById('park')) document.getElementById('park').value = parked;
+  if (keep) {
+    const el = document.getElementById(keep.id);
+    if (el) { if (el.type !== 'file') el.value = keep.value; el.focus(); }
+  }
+  const current = NAV.some(([id]) => id === name) ? name : 'mas';
+  nav.replaceChildren(...NAV.map(([id, icon, label]) => h('a', { href: `#/${id}`, 'aria-current': id === current ? 'page' : null },
+    h('span', { 'aria-hidden': 'true' }, icon), id === 'enfoque' && state.focus ? '● En curso' : label)));
+  if (changed) window.scrollTo(0, 0);
+  tickFocus();
+}
+
+// Barra de captura: siempre visible y con vista previa de lo entendido.
+function setupCapture() {
+  const form = document.getElementById('capture');
+  const input = document.getElementById('capture-input');
+  const preview = document.getElementById('capture-preview');
+  let literal = false;
+
+  const read = () => (literal ? { title: input.value.trim(), date: null, time: null, repeat: 'none' } : parseCapture(input.value.trim()));
+  const build = () => newItem({ ...read() });
+  const repeatLabel = { daily: 'cada día', weekdays: 'de lunes a viernes', weekly: 'cada semana', monthly: 'cada mes' };
+
+  const update = () => {
+    if (!input.value.trim()) { literal = false; preview.hidden = true; return; }
+    const parsed = read();
+    const parts = [
+      parsed.date ? `📅 ${formatDay(parsed.date, toKey(new Date()))}` : '📥 Sin fecha',
+      parsed.time && `⏰ ${parsed.time}`,
+      parsed.repeat !== 'none' && `↻ ${repeatLabel[parsed.repeat]}`,
+    ].filter(Boolean);
+    const past = parsed.date && parsed.time && parsed.repeat === 'none' && `${parsed.date} ${parsed.time}` < `${toKey(new Date())} ${toTime(new Date())}`;
+    preview.replaceChildren(...[
+      h('span', null, parts.join('  ·  ')),
+      past && h('strong', { class: 'past' }, '⚠️ Esa hora ya pasó'),
+      (parsed.date || literal) && button(literal ? 'Detectar fecha' : 'Sin fecha', () => { literal = !literal; update(); input.focus(); }, 'link'),
+      button('Más detalles', () => { const item = build(); input.value = ''; update(); editItem(item); }, 'link'),
+    ].filter(Boolean));
+    preview.hidden = false;
+  };
+
+  input.addEventListener('input', update);
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!input.value.trim()) return input.focus();
+    const item = build();
+    saveItem(item);
+    input.value = '';
+    update();
+    const where = item.date ? `${formatDay(item.date, toKey(new Date()))}${item.time ? ` a las ${item.time}` : ''}` : 'Sin fecha';
+    toast(`Apuntado: ${where}`, 'Editar', () => editItem(store.state.items.find((i) => i.id === item.id)));
+  });
+}
+
+// No redibujar mientras se escribe o hay una ventana abierta.
+const busy = () => document.querySelector('dialog[open]') || main.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+
+setupCapture();
+subscribe(() => { render(); if (store.saveFailed) toast('⚠️ No se pudo guardar. Libera espacio y guarda una copia.'); });
+window.addEventListener('hashchange', () => { render(); main.focus({ preventScroll: true }); });
+document.addEventListener('pointerdown', unlockAudio, { once: true });
+document.addEventListener('keydown', unlockAudio, { once: true });
+
+render();
+checkAlarms();
+if (store.loadError) toast(store.loadError);
+
+let seconds = 0;
+setInterval(() => {
+  seconds += 1;
+  tickFocus();
+  const clock = document.getElementById('clock');
+  if (clock) clock.textContent = toTime(new Date());
+  if (seconds % 5 === 0) checkAlarms();
+  if (seconds % 30 === 0 && ['hoy', 'agenda'].includes(route().name) && !busy()) render();
+}, 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkAlarms(); if (!busy()) render(); } });
+
+navigator.storage?.persist?.().catch(() => {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
