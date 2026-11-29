@@ -129,4 +129,12 @@ setInterval(() => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkAlarms(); if (!busy() && route().name !== 'voz') render(); } });
 
 navigator.storage?.persist?.().catch(() => {});
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  // Cuando llega una versión nueva, se recarga una vez para no mezclar archivos.
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController && !reloading) { reloading = true; location.reload(); }
+  });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+}
