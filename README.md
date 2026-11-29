@@ -37,8 +37,14 @@ Para lo que no puedes olvidar, usa **«📲 Al calendario del teléfono»**. Gen
 
 ## Usarla en el teléfono
 
-1. Publícala en cualquier hosting estático con HTTPS (GitHub Pages, Netlify…), copiando `index.html`, `sw.js`, `manifest.webmanifest`, `css/`, `js/` e `icons/`.
-2. Ábrela en el teléfono y añádela a la pantalla de inicio. Así funciona sin conexión.
+Está publicada en **https://nicocampino.github.io/ancla/** (GitHub Pages).
+
+- **iPhone:** ábrela en Safari → botón Compartir → «Añadir a pantalla de inicio».
+- **Android:** ábrela en Chrome → menú ⋮ → «Instalar app» o «Añadir a pantalla de inicio».
+
+Instalada así, funciona sin conexión y el navegador no borra sus datos por falta de uso.
+
+**Actualizar la web:** cada `git push` a `main` vuelve a publicarla en uno o dos minutos. El teléfono recibe la versión nueva la próxima vez que abra la app con conexión.
 
 ## Datos
 
