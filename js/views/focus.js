@@ -7,7 +7,7 @@ import { toggleItem, section } from './common.js';
 
 const elapsed = (f) => (f.pausedAt || Date.now()) - f.startedAt - f.pausedTotal;
 
-function start(title, minutes, itemId) {
+export function startFocus(title, minutes, itemId) {
   unlockAudio();
   commit((s) => { s.focus = { title: title || 'Enfoque', estimate: minutes, planned: minutes, itemId, startedAt: Date.now(), pausedAt: null, pausedTotal: 0, rang: false }; });
 }
@@ -101,7 +101,7 @@ export function renderFocus(rerender, itemId, minutes) {
     field('Minutos que crees que necesitas', length),
     h('div', { class: 'row' }, [5, 10, 15, 25, 45].map((m) => button(`${m}`, () => { length.value = m; update(); }, 'chip'))),
     advice,
-    button('▶ Empezar', () => start(title.value.trim(), Math.min(240, Math.max(1, Number(length.value) || 15)), item?.id), 'primary large wide'),
+    button('▶ Empezar', () => startFocus(title.value.trim(), Math.min(240, Math.max(1, Number(length.value) || 15)), item?.id), 'primary large wide'),
     state.timeLog.length > 0 && section('Cálculo frente a realidad',
       h('ul', { class: 'items' }, state.timeLog.slice(-6).reverse().map((e) => h('li', { class: 'item' },
         h('div', { class: 'item-body' }, h('strong', null, e.title), h('small', null, `calculado ${formatDuration(e.estimate)} · real ${formatDuration(e.actual)}`)))))),

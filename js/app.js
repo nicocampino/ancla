@@ -9,12 +9,13 @@ import { renderToday } from './views/today.js';
 import { renderAgenda } from './views/agenda.js';
 import { renderRoutines } from './views/routines.js';
 import { renderFocus, tickFocus } from './views/focus.js';
-import { renderMore, renderLists, renderPlaces, renderPlans, renderReview, renderSettings } from './views/more.js';
+import { renderMore, renderAssistantHelp, renderLists, renderPlaces, renderPlans, renderReview, renderSettings } from './views/more.js';
 import { renderGuide } from './views/guide.js';
+import { openAssistant } from './voice.js';
 
 const ROUTES = {
   hoy: renderToday, agenda: renderAgenda, rutinas: renderRoutines, enfoque: renderFocus, mas: renderMore,
-  listas: renderLists, donde: renderPlaces, planes: renderPlans, revision: renderReview, guia: renderGuide, ajustes: renderSettings,
+  asistente: renderAssistantHelp, listas: renderLists, donde: renderPlaces, planes: renderPlans, revision: renderReview, guia: renderGuide, ajustes: renderSettings,
 };
 const NAV = [['hoy', '☀️', 'Hoy'], ['agenda', '🗓️', 'Agenda'], ['rutinas', '🔁', 'Rutinas'], ['enfoque', '⏱️', 'Enfoque'], ['mas', '☰', 'Más']];
 
@@ -96,6 +97,7 @@ function setupCapture() {
 const busy = () => document.querySelector('dialog[open]') || main.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
 
 setupCapture();
+document.getElementById('voice-button').addEventListener('click', () => openAssistant());
 subscribe(() => { render(); if (store.saveFailed) toast('⚠️ No se pudo guardar. Libera espacio y guarda una copia.'); });
 window.addEventListener('hashchange', () => { render(); main.focus({ preventScroll: true }); });
 document.addEventListener('pointerdown', unlockAudio, { once: true });

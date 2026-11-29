@@ -7,8 +7,11 @@ import { exportItems } from './editor.js';
 import { section } from './common.js';
 import { enableAlerts } from './today.js';
 import { notificationsState } from '../alarms.js';
+import { openAssistant, canListen } from '../voice.js';
+import { HELP } from '../lib/assistant.js';
 
 const MENU = [
+  ['#/asistente', '🎙️ Asistente de voz', 'Apunta, mueve y ajusta avisos hablando'],
   ['#/listas', '🎒 Listas antes de salir', 'Repasa lo que no puedes dejarte'],
   ['#/donde', '🔍 ¿Dónde lo dejé?', 'Apunta dónde guardas las cosas'],
   ['#/planes', '🧭 Planes «si… entonces»', 'Decide ahora lo que harás después'],
@@ -25,6 +28,20 @@ export const renderMore = () => [h('h1', null, 'Más'),
 function adder(id, placeholder, onAdd) {
   const input = h('input', { id, placeholder, maxlength: 150 });
   return h('form', { class: 'park', onsubmit: (e) => { e.preventDefault(); const v = input.value.trim(); if (v) { input.value = ''; onAdd(v); } } }, input, h('button', { type: 'submit' }, 'Añadir'));
+}
+
+export function renderAssistantHelp() {
+  return [back(), h('h1', null, 'Asistente de voz'),
+    h('p', null, 'Toca 🎙️ en la barra de abajo y di lo que necesitas. Te responde en voz alta y cada cambio se puede deshacer.'),
+    button('🎙️ Hablar ahora', () => openAssistant(), 'primary large wide'),
+    !canListen() && h('p', { class: 'warn' }, 'Este navegador no deja escuchar directamente. El asistente abrirá un campo de texto: toca el micrófono del teclado para dictar.'),
+    section('Ejemplos', h('ul', null, HELP.map((text) => h('li', null, `«${text}»`)))),
+    section('Bueno saber',
+      h('ul', null,
+        h('li', null, 'Si no dices la fecha, lo apunta sin fecha. Si dices solo la hora, lo pone hoy o mañana.'),
+        h('li', null, '«Lo», «la» o «eso» se refieren a lo último de lo que hablaste: «muévelo a las 8».'),
+        h('li', null, 'Para borrar siempre te pide confirmación.'),
+        h('li', null, 'El reconocimiento de voz lo hace el sistema de tu teléfono (en iPhone, Apple). Ancla interpreta las órdenes en el propio dispositivo, sin enviarlas a ningún servidor.')))];
 }
 
 export function renderLists() {
@@ -150,6 +167,7 @@ export function renderSettings() {
       h('p', null, `Notificaciones: ${status}.`),
       h('div', { class: 'row' }, button('Activar y probar sonido', enableAlerts, 'primary')),
       h('label', { class: 'next-step' }, h('input', { type: 'checkbox', checked: state.settings.sound, onchange: (e) => commit((s) => { s.settings.sound = e.target.checked; }) }), 'Sonido'),
+      h('label', { class: 'next-step' }, h('input', { type: 'checkbox', checked: state.settings.voiceReplies, onchange: (e) => commit((s) => { s.settings.voiceReplies = e.target.checked; }) }), 'El asistente responde en voz alta'),
       h('fieldset', null, h('legend', null, 'Avisos por defecto al apuntar con hora'), h('div', { class: 'row' }, defaultsBox)),
       h('p', { class: 'hint' }, 'Si exportas dos veces lo mismo, revisa que tu calendario no lo duplique. Lo que cambies o borres en Ancla no se actualiza solo en el calendario.')),
     section('Tus datos',

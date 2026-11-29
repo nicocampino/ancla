@@ -1,9 +1,9 @@
 // Funciona sin conexión: primero la red (para recibir cambios) y, si falla, la copia guardada.
-const CACHE = 'ancla-v1';
+const CACHE = 'ancla-v2';
 const FILES = [
   './', 'index.html', 'css/styles.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
-  'js/app.js', 'js/store.js', 'js/dom.js', 'js/alarms.js',
-  'js/lib/dates.js', 'js/lib/parser.js', 'js/lib/schedule.js', 'js/lib/ics.js',
+  'js/app.js', 'js/store.js', 'js/dom.js', 'js/alarms.js', 'js/voice.js',
+  'js/lib/dates.js', 'js/lib/parser.js', 'js/lib/schedule.js', 'js/lib/ics.js', 'js/lib/assistant.js',
   'js/views/today.js', 'js/views/agenda.js', 'js/views/routines.js', 'js/views/focus.js', 'js/views/more.js', 'js/views/guide.js', 'js/views/editor.js', 'js/views/common.js',
 ];
 

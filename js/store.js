@@ -11,7 +11,7 @@ const defaults = () => ({
   checklists: [{ id: uid(), name: 'Antes de salir', items: ['Llaves', 'Cartera', 'Teléfono', 'Medicación (si toca)'].map((text) => ({ id: uid(), text, checked: false })) }],
   plans: [], places: [], timeLog: [], focus: null, priorities: {},
   acks: {}, snoozes: {}, lastReview: null, lastBackup: null,
-  settings: { sound: true, defaultAlerts: [60, 10], welcomed: false },
+  settings: { sound: true, voiceReplies: true, defaultAlerts: [60, 10], welcomed: false },
 });
 
 // Acepta datos antiguos o incompletos sin romper la app.

@@ -9,7 +9,7 @@ const NUM = { un: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, diez: 10, qui
 const AMOUNT = `(\\d{1,3}|${Object.keys(NUM).join('|')})`;
 
 // Quita tildes sin cambiar la longitud, para poder recortar el texto original.
-const plain = (s) => s.split('').map((c) => c.normalize('NFD')[0]).join('').toLowerCase();
+export const plain = (s) => s.split('').map((c) => c.normalize('NFD')[0]).join('').toLowerCase();
 
 function nextWeekday(today, target) {
   const diff = (target - fromKey(today).getDay() + 7) % 7;
@@ -25,7 +25,8 @@ function dateFromParts(today, day, month, year) {
   return key;
 }
 
-export function parseCapture(input, now = new Date()) {
+// fill: false = no inventar fecha (para editar algo que ya existe).
+export function parseCapture(input, now = new Date(), { fill = true } = {}) {
   const today = toKey(now);
   let text = input.normalize('NFC');
   let norm = plain(text);
@@ -96,25 +97,25 @@ export function parseCapture(input, now = new Date()) {
         out.date = today;
         if (!out.time) out.time = m[1] === 'tarde' ? '17:00' : '21:00';
       })
-      || take(new RegExp(`\\b(?:para )?(?:el |este |el proximo |proximo )(${DAY})(?: que viene)?\\b`), (m) => { out.date = nextWeekday(today, WEEKDAYS[m[1]]); })
-      || take(new RegExp(`\\b(?:para )?(?:el )?(\\d{1,2}) de (${MONTHS.join('|')})(?: de (\\d{4}))?\\b`), (m) => {
+      || take(new RegExp(`\\b(?:para )?(?:el |al )?(?:(?:${DAY}),? )?(\\d{1,2}) de (${MONTHS.join('|')})(?: de (\\d{4}))?\\b`), (m) => {
         const key = dateFromParts(today, Number(m[1]), MONTHS.indexOf(m[2]), m[3] ? Number(m[3]) : undefined);
         if (!key) return false;
         out.date = key;
       })
-      || take(/\b(?:para )?(?:el )?(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\b/, (m) => {
+      || take(/\b(?:para )?(?:el |al )?(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\b/, (m) => {
         const key = dateFromParts(today, Number(m[1]), Number(m[2]) - 1, m[3] ? Number(m[3]) : undefined);
         if (!key) return false;
         out.date = key;
       })
+      || take(new RegExp(`\\b(?:para )?(?:el |al |este |el proximo |al proximo |proximo )(${DAY})(?: que viene)?\\b`), (m) => { out.date = nextWeekday(today, WEEKDAYS[m[1]]); })
       || take(new RegExp(`\\b(${DAY})$`), (m) => { out.date = nextWeekday(today, WEEKDAYS[m[1]]); });
   }
 
   // Hora sin fecha: hoy, o mañana si esa hora ya pasó. Repetición sin fecha: desde hoy.
-  if (out.time && !out.date) out.date = out.time > toTime(now) ? today : addDays(today, 1);
-  if (out.repeat !== 'none' && !out.date) out.date = today;
+  if (fill && out.time && !out.date) out.date = out.time > toTime(now) ? today : addDays(today, 1);
+  if (fill && out.repeat !== 'none' && !out.date) out.date = today;
 
   const title = text.replace(/\s+/g, ' ').replace(/^[\s,;.-]+|[\s,;-]+$/g, '').trim();
-  out.title = title ? title.charAt(0).toUpperCase() + title.slice(1) : input.trim();
+  out.title = title ? title.charAt(0).toUpperCase() + title.slice(1) : (fill ? input.trim() : '');
   return out;
 }
