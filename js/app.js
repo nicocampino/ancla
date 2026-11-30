@@ -1,6 +1,6 @@
 import { state, subscribe, saveItem, newItem, loadError, saveFailed } from './store.js';
 import * as store from './store.js';
-import { h, button, toast } from './dom.js';
+import { h, button, toast, icon } from './dom.js';
 import { parseCapture } from './lib/parser.js';
 import { formatDay, toKey, toTime } from './lib/dates.js';
 import { checkAlarms, unlockAudio } from './alarms.js';
@@ -22,7 +22,7 @@ const ROUTES = {
   hoy: renderToday, agenda: renderAgenda, rutinas: renderRoutines, enfoque: renderFocus, mas: renderMore,
   asistente: renderAssistantHelp, voz: renderVoiceSetup, google: renderGoogle, correo: renderMail, listas: renderLists, donde: renderPlaces, planes: renderPlans, revision: renderReview, guia: renderGuide, ajustes: renderSettings,
 };
-const NAV = [['hoy', '☀️', 'Hoy'], ['agenda', '🗓️', 'Agenda'], ['rutinas', '🔁', 'Rutinas'], ['enfoque', '⏱️', 'Enfoque'], ['mas', '☰', 'Más']];
+const NAV = [['hoy', 'Hoy'], ['agenda', 'Agenda'], ['rutinas', 'Rutinas'], ['enfoque', 'Enfoque'], ['mas', 'Más']];
 
 const main = document.getElementById('view');
 const nav = document.getElementById('nav');
@@ -50,8 +50,8 @@ function render() {
     if (el) { if (el.type !== 'file') el.value = keep.value; el.focus(); }
   }
   const current = NAV.some(([id]) => id === name) ? name : 'mas';
-  nav.replaceChildren(...NAV.map(([id, icon, label]) => h('a', { href: `#/${id}`, 'aria-current': id === current ? 'page' : null },
-    h('span', { 'aria-hidden': 'true' }, icon), id === 'enfoque' && state.focus ? '● En curso' : label)));
+  nav.replaceChildren(...NAV.map(([id, label]) => h('a', { href: `#/${id}`, 'aria-current': id === current ? 'page' : null },
+    icon(id), id === 'enfoque' && state.focus ? 'En curso' : label)));
   if (changed) window.scrollTo(0, 0);
   tickFocus();
 }

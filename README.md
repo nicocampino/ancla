@@ -4,6 +4,8 @@ App web para **no olvidar** y **organizar el día** con TDAH. Funciona en el nav
 
 La base científica de cada función está en [docs/INVESTIGACION.md](docs/INVESTIGACION.md).
 
+Identidad visual: dirección «Reloj de marea» (cobalto `#2447D5`, señal `#C9F25C` solo sobre oscuro, abismo `#0F1A2E`; Space Grotesk + Inter, incluidas en `fonts/` con licencia OFL).
+
 ## Arrancar
 
 ```bash

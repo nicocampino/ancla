@@ -50,7 +50,7 @@ export function mailCard() {
   const count = google().mailCount || 0;
   if (!count) return null;
   return h('section', { class: 'block' }, h('a', { class: 'card-link block-link', href: '#/correo' },
-    h('strong', null, `📧 ${count === 1 ? '1 correo importante' : `${count} correos importantes`} sin leer`),
+    h('strong', null, `${count === 1 ? '1 correo importante' : `${count} correos importantes`} sin leer`),
     h('small', null, 'Toca para verlos y convertir en tarea lo que necesite acción.')));
 }
 

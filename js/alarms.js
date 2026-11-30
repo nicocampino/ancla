@@ -98,7 +98,7 @@ export function checkAlarms() {
       document.body.append(dialog);
     }
     dialog.replaceChildren(
-      h('h2', null, due.length > 1 ? `🔔 ${due.length} avisos` : '🔔 Aviso'),
+      h('h2', null, due.length > 1 ? `${due.length} avisos` : 'Aviso'),
       ...due.map(card));
     if (!dialog.open) { dialog.showModal(); dialog.focus(); } // que un Enter suelto no confirme nada
     for (const a of due) {

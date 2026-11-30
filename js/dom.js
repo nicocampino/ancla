@@ -14,6 +14,27 @@ export function h(tag, props, ...children) {
   return el;
 }
 
+const ICONS = {
+  hoy: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>',
+  agenda: '<rect x="4" y="5" width="16" height="15" rx="1"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+  rutinas: '<path d="M5 12V6h13M15 3l3 3-3 3M19 12v6H6M9 21l-3-3 3-3"/>',
+  enfoque: '<circle cx="12" cy="13" r="8"/><path d="M12 13V8M9 2h6"/>',
+  mas: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  play: '<path d="M8 5l11 7-11 7z"/>',
+  pause: '<path d="M8 5v14M16 5v14"/>',
+};
+
+// Icono SVG por nombre (decorativo: el texto o aria-label va en el botón).
+export function icon(name) {
+  const span = document.createElement('span');
+  span.className = 'ico';
+  span.setAttribute('aria-hidden', 'true');
+  span.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg>`;
+  return span;
+}
+
 export const button = (label, onclick, cls = '', extra = {}) => h('button', { type: 'button', class: cls, onclick, ...extra }, label);
 export const field = (label, control, hint) => h('label', { class: 'field' }, h('span', null, label), control, hint && h('small', null, hint));
 export const select = (options, value, props = {}) => h('select', { ...props, value }, options.map(([v, t]) => h('option', { value: v }, t)));

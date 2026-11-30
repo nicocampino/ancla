@@ -1,6 +1,6 @@
 // Fila de tarea compartida entre pantallas.
 import { state, setDone, commit, togglePriority, priorityIds } from '../store.js';
-import { h, button, toast } from '../dom.js';
+import { h, button, toast, icon } from '../dom.js';
 import { isDone, doneStamp, isRepeating } from '../lib/schedule.js';
 import { toTime, formatDuration } from '../lib/dates.js';
 import { editItem } from './editor.js';
@@ -47,7 +47,7 @@ export function itemRow(item, key, { star = false, extra = null } = {}) {
       star && button(isPriority ? '★' : '☆', () => {
         if (!togglePriority(item.id, key)) toast('Ya tienes 3 prioridades. Quita una antes de añadir otra.');
       }, `icon star ${isPriority ? 'on' : ''}`, { 'aria-label': isPriority ? 'Quitar prioridad' : 'Hacer prioridad', 'aria-pressed': String(isPriority) }),
-      button('▶', () => { location.hash = `#/enfoque/${item.id}`; }, 'icon', { 'aria-label': `Empezar ${item.title}` })));
+      button(icon('play'), () => { location.hash = `#/enfoque/${item.id}`; }, 'icon', { 'aria-label': `Empezar ${item.title}` })));
 }
 
 // Muestra solo el siguiente paso pendiente para no abrumar.

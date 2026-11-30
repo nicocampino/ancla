@@ -4,7 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://gmail.googleapis.com https://openidconnect.googleapis.com https://oauth2.googleapis.com; object-src 'none'; base-uri 'none'">
-  <meta name="theme-color" content="#1f6f6b">
+  <meta name="theme-color" content="#F3F5FA" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0B1222" media="(prefers-color-scheme: dark)">
+  <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
   <meta name="apple-mobile-web-app-title" content="Ancla">
   <title>Ancla</title>
   <link rel="manifest" href="manifest.webmanifest">
@@ -20,8 +23,8 @@
     <div id="capture-preview" aria-live="polite" hidden></div>
     <form id="capture" autocomplete="off">
       <input id="capture-input" maxlength="200" placeholder="Apunta lo que sea…" aria-label="Apuntar algo" enterkeyhint="done">
-      <button type="button" id="voice-button" class="mic" data-voice aria-label="Asistente de voz">🎙️</button>
-      <button type="submit" class="primary" aria-label="Guardar">＋</button>
+      <button type="button" id="voice-button" class="mic" data-voice aria-label="Asistente de voz"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+      <button type="submit" class="primary" aria-label="Guardar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
     </form>
     <nav id="nav" aria-label="Secciones"></nav>
   </footer>

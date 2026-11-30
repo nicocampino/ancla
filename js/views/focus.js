@@ -1,5 +1,5 @@
 import { state, commit, saveItem, newItem, uid, today } from '../store.js';
-import { h, button, field, toast } from '../dom.js';
+import { h, button, field, toast, icon } from '../dom.js';
 import { timeFactor, isDone, isRepeating } from '../lib/schedule.js';
 import { formatDuration } from '../lib/dates.js';
 import { chime, notify, unlockAudio } from '../alarms.js';
@@ -55,7 +55,7 @@ function running(f) {
     h('h1', null, f.title),
     h('div', { id: 'disk', class: 'disk', role: 'timer', 'aria-label': 'Tiempo restante' }, h('span', { id: 'disk-time' }, '')),
     h('div', { class: 'row center' },
-      button(f.pausedAt ? '▶ Seguir' : '⏸ Pausa', () => commit((s) => {
+      button(f.pausedAt ? [icon('play'), 'Seguir'] : [icon('pause'), 'Pausa'], () => commit((s) => {
         if (s.focus.pausedAt) { s.focus.pausedTotal += Date.now() - s.focus.pausedAt; s.focus.pausedAt = null; }
         else s.focus.pausedAt = Date.now();
       })),
@@ -101,7 +101,7 @@ export function renderFocus(rerender, itemId, minutes) {
     field('Minutos que crees que necesitas', length),
     h('div', { class: 'row' }, [5, 10, 15, 25, 45].map((m) => button(`${m}`, () => { length.value = m; update(); }, 'chip'))),
     advice,
-    button('▶ Empezar', () => startFocus(title.value.trim(), Math.min(240, Math.max(1, Number(length.value) || 15)), item?.id), 'primary large wide'),
+    button([icon('play'), 'Empezar'], () => startFocus(title.value.trim(), Math.min(240, Math.max(1, Number(length.value) || 15)), item?.id), 'primary large wide'),
     state.timeLog.length > 0 && section('Cálculo frente a realidad',
       h('ul', { class: 'items' }, state.timeLog.slice(-6).reverse().map((e) => h('li', { class: 'item' },
         h('div', { class: 'item-body' }, h('strong', null, e.title), h('small', null, `calculado ${formatDuration(e.estimate)} · real ${formatDuration(e.actual)}`)))))),
