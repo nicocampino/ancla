@@ -18,6 +18,13 @@ export async function enableAlerts() {
   commit(() => {});
 }
 
+// La barra representa la última hora antes de empezar. El ancho va por CSSOM: la CSP no admite style="".
+function hourBar(minutes) {
+  const fill = h('span');
+  fill.style.width = `${(minutes / 60) * 100}%`;
+  return h('div', { class: 'next-bar', 'aria-hidden': 'true' }, fill);
+}
+
 function nowCard(key) {
   const now = Date.now();
   const next = itemsOn(state.items, key)
@@ -31,33 +38,32 @@ function nowCard(key) {
     .find((x) => x.start > now - 15 * 60000);
   const date = new Date();
   const day = date.toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
-  const top = h('div', { class: 'tide-top' },
+  const top = h('div', { class: 'next-top' },
     h('span', null, day.charAt(0).toUpperCase() + day.slice(1)),
     h('span', null, 'Ahora ', h('span', { id: 'clock' }, toTime(date))));
+  const stuck = button('Estoy bloqueado', unstuck);
   if (!next) {
-    return h('section', { class: 'tide', 'aria-label': 'Lo siguiente' }, top,
-      h('p', { class: 'tide-label' }, 'Lo siguiente'),
-      h('p', { class: 'tide-count quiet' }, 'Nada más con hora hoy'),
-      h('p', { class: 'tide-sub' }, 'Buen momento para tus 3 de hoy.'));
+    return h('section', { class: 'next', 'aria-labelledby': 'next-label' }, top,
+      h('h2', { id: 'next-label', class: 'next-label' }, 'Lo siguiente'),
+      h('p', { class: 'next-count quiet' }, 'No queda nada con hora para hoy.'),
+      h('p', null, 'Buen momento para tus 3 de hoy.'),
+      stuck);
   }
   const minutes = Math.ceil((next.start - now) / 60000);
   const leave = next.item.travel > 0 ? Math.ceil((next.start - next.item.travel * 60000 - now) / 60000) : null;
   const getReady = next.item.prep > 0 ? Math.ceil((next.start - ((next.item.travel || 0) + next.item.prep) * 60000 - now) / 60000) : null;
   const countdown = (m, label) => (m > 0 ? [`${label} en `, h('strong', null, formatDuration(m))] : [h('strong', null, `${label}: ya`)]);
-  // 12 bloques de 5 minutos: se apagan a medida que se acerca la hora.
-  const lit = minutes <= 0 ? 0 : Math.min(12, Math.ceil(minutes / 5));
-  const count = minutes <= 0 ? ['Ahora']
-    : minutes < 60 ? [String(minutes), h('small', null, ' min')]
-      : [String(Math.floor(minutes / 60)), h('small', null, ' h '), minutes % 60 ? [String(minutes % 60), h('small', null, ' min')] : null];
-  return h('section', { class: `tide ${minutes <= 15 || (leave !== null && leave <= 10) ? 'soon' : ''}`, 'aria-label': 'Lo siguiente' },
+  const showReady = getReady !== null && getReady > -next.item.prep;
+  return h('section', { class: `next ${minutes <= 15 || (leave !== null && leave <= 10) ? 'soon' : ''}`, 'aria-labelledby': 'next-label' },
     top,
-    h('p', { class: 'tide-label' }, minutes > 0 ? 'Lo siguiente en' : `Era a las ${next.item.time}`),
-    h('p', { class: 'tide-count' }, count),
-    h('div', { class: 'tide-blocks', role: 'img', 'aria-label': minutes > 0 ? `Quedan ${formatDuration(minutes)}` : 'Es la hora' },
-      Array.from({ length: 12 }, (_, i) => h('span', { class: i >= 12 - lit ? 'on' : null }))),
-    h('p', { class: 'tide-title' }, `${next.item.time} · ${next.item.title}`),
-    getReady !== null && getReady > -next.item.prep && h('p', { class: 'tide-sub' }, countdown(getReady, 'Prepárate')),
-    leave !== null && h('p', { class: 'tide-sub' }, countdown(leave, 'Sal')));
+    h('h2', { id: 'next-label', class: 'next-label' }, minutes > 0 ? `Lo siguiente · ${next.item.time}` : `Era a las ${next.item.time}`),
+    h('p', { class: 'next-count' }, minutes > 0 ? formatDuration(minutes) : 'Ahora'),
+    h('p', { class: 'next-title' }, next.item.title),
+    minutes > 0 && minutes <= 60 && hourBar(minutes),
+    (showReady || leave !== null) && h('ul', { class: 'next-leave' },
+      showReady && h('li', null, countdown(getReady, 'Prepárate')),
+      leave !== null && h('li', null, countdown(leave, 'Sal'))),
+    stuck);
 }
 
 export function unstuck() {
@@ -114,8 +120,7 @@ export function renderToday() {
     reconnectBanner(),
     section('Tus 3 de hoy',
       priorities.length ? h('ul', { class: 'items' }, priorities.map((i) => itemRow(i, key, { star: true })))
-        : empty('Toca ☆ en hasta 3 cosas. Si hoy solo haces esas, está bien.'),
-      button('Estoy bloqueado', unstuck, 'stuck')),
+        : empty('Toca ☆ en hasta 3 cosas. Si hoy solo haces esas, está bien.')),
     mailCard(),
     carried.length > 0 && section(`Quedó pendiente (${carried.length})`,
       h('p', { class: 'hint' }, 'No pasa nada. Decide qué hacer con cada una.'),
