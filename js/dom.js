@@ -24,6 +24,8 @@ const ICONS = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   play: '<path d="M8 5l11 7-11 7z"/>',
   pause: '<path d="M8 5v14M16 5v14"/>',
+  prev: '<path d="M15 5l-7 7 7 7"/>',
+  next: '<path d="M9 5l7 7-7 7"/>',
 };
 
 // Icono SVG por nombre (decorativo: el texto o aria-label va en el botón).

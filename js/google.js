@@ -2,7 +2,7 @@
 // El token vive solo en este dispositivo y caduca en una hora; se renueva al abrir la app.
 import { state, subscribe, replaceAll, uid, today } from './store.js';
 import { GOOGLE_CLIENT_ID } from './config.js';
-import { fromKey } from './lib/dates.js';
+import { fromKey, toKey } from './lib/dates.js';
 import { eventResource, wantsEvent, eventId, simplifyEvents, simplifyMail, hashOf } from './lib/gsync.js';
 
 export const SCOPES = {
@@ -225,21 +225,27 @@ export async function syncCalendar(retry = true) {
 
 // ---------- Calendar: tus citas → KYRO ----------
 
+// El calendario de la Agenda enseña este mes y el siguiente completos, con sus semanas de borde.
 export async function fetchEvents() {
-  const start = fromKey(today());
-  const end = new Date(start);
-  end.setDate(end.getDate() + 31);
+  const now = fromKey(today());
+  const start = new Date(now.getFullYear(), now.getMonth(), 1);
+  start.setDate(start.getDate() - 7);
+  const end = new Date(now.getFullYear(), now.getMonth() + 2, 1);
+  end.setDate(end.getDate() + 7);
   const params = new URLSearchParams({
     timeMin: start.toISOString(), timeMax: end.toISOString(), singleEvents: 'true', orderBy: 'startTime',
-    maxResults: '250', fields: 'items(id,status,summary,start,location,htmlLink)',
+    maxResults: '2500', fields: 'items(id,status,summary,start,location,htmlLink)',
   });
   const data = await api(`${CAL}/calendars/primary/events?${params}`);
   g.events = simplifyEvents(data.items);
+  g.eventsRange = [toKey(start), toKey(end)];
   g.eventsAt = Date.now();
   save();
 }
 
 export const calendarEvents = () => (active('calendarRead') ? g.events || [] : []);
+/** Fechas [desde, hasta) de las que hay citas de Google, o null si no se leen. */
+export const eventsRange = () => (active('calendarRead') && g.eventsRange ? g.eventsRange : null);
 
 // ---------- Drive: copia de seguridad y sincronización ----------
 
