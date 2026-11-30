@@ -16,7 +16,7 @@ const defaults = () => ({
 
 // Acepta datos antiguos o incompletos sin romper la app.
 export function normalize(data) {
-  if (!data || typeof data !== 'object' || !Array.isArray(data.items)) throw new Error('El archivo no es una copia de Ancla.');
+  if (!data || typeof data !== 'object' || !Array.isArray(data.items)) throw new Error('El archivo no es una copia válida.');
   const base = defaults();
   const out = { ...base, ...data, settings: { ...base.settings, ...data.settings } };
   for (const k of ['items', 'routines', 'checklists', 'plans', 'places', 'timeLog']) if (!Array.isArray(out[k])) out[k] = base[k];

@@ -44,7 +44,7 @@ export function renderAssistantHelp() {
         h('li', null, 'Si no dices la fecha, lo apunta sin fecha. Si dices solo la hora, lo pone hoy o mañana.'),
         h('li', null, '«Lo», «la» o «eso» se refieren a lo último de lo que hablaste: «muévelo a las 8».'),
         h('li', null, 'Para borrar siempre te pide confirmación.'),
-        h('li', null, 'El reconocimiento de voz lo hace el sistema de tu teléfono (en iPhone, Apple). Ancla interpreta las órdenes en el propio dispositivo, sin enviarlas a ningún servidor.')))];
+        h('li', null, 'El reconocimiento de voz lo hace el sistema de tu teléfono (en iPhone, Apple). KYRO interpreta las órdenes en el propio dispositivo, sin enviarlas a ningún servidor.')))];
 }
 
 export function renderLists() {
@@ -134,7 +134,7 @@ export function renderReview() {
       step('Resuelve lo atrasado', `Hay ${carried}.`, '#/hoy', 'Abrir Hoy'),
       step('Mira los próximos 7 días', `${week} cosas, sin contar las diarias. ¿Falta alguna cita? ¿Necesita trayecto o preparación?`, '#/agenda', 'Ver semana'),
       step('Ajusta, sin castigarte', '¿Qué aviso ignoraste? Cámbiale la hora o hazlo más pequeño.', '#/rutinas', 'Revisar rutinas'),
-      step('Pon las alarmas en el teléfono', 'Exporta lo importante para que suene con Ancla cerrada.')),
+      step('Pon las alarmas en el teléfono', 'Exporta lo importante para que suene con la app cerrada.')),
     h('div', { class: 'row' },
       button('✓ Revisión completada', () => { commit((s) => { s.lastReview = Date.now(); }); toast('Buen trabajo.'); location.hash = '#/hoy'; }, 'primary'),
       button('📲 Exportar al calendario', () => exportItems(exportable(state.items, key), state.routines)),
@@ -166,13 +166,13 @@ export function renderSettings() {
     h('input', { type: 'checkbox', checked: state.settings.defaultAlerts.includes(m), onchange: (e) => commit((s) => { const set = new Set(s.settings.defaultAlerts); if (e.target.checked) set.add(m); else set.delete(m); s.settings.defaultAlerts = [...set].sort((a, b) => b - a); }) }), label));
   return [back(), h('h1', null, 'Avisos y datos'),
     section('Avisos',
-      h('p', { class: 'warn' }, 'Ancla solo puede avisar mientras está abierta. Con la app cerrada o el teléfono suspendido, no garantiza ningún aviso. Para lo importante usa el calendario del teléfono y haz una prueba antes de confiar en él.'),
+      h('p', { class: 'warn' }, 'KYRO solo puede avisar mientras está abierta. Con la app cerrada o el teléfono suspendido, no garantiza ningún aviso. Para lo importante usa el calendario del teléfono y haz una prueba antes de confiar en él.'),
       h('p', null, `Notificaciones: ${status}.`),
       h('div', { class: 'row' }, button('Activar y probar sonido', enableAlerts, 'primary')),
       h('label', { class: 'next-step' }, h('input', { type: 'checkbox', checked: state.settings.sound, onchange: (e) => commit((s) => { s.settings.sound = e.target.checked; }) }), 'Sonido'),
       h('label', { class: 'next-step' }, h('input', { type: 'checkbox', checked: state.settings.voiceReplies, onchange: (e) => commit((s) => { s.settings.voiceReplies = e.target.checked; }) }), 'El asistente responde en voz alta'),
       h('fieldset', null, h('legend', null, 'Avisos por defecto al apuntar con hora'), h('div', { class: 'row' }, defaultsBox)),
-      h('p', { class: 'hint' }, 'Si exportas dos veces lo mismo, revisa que tu calendario no lo duplique. Lo que cambies o borres en Ancla no se actualiza solo en el calendario.')),
+      h('p', { class: 'hint' }, 'Si exportas dos veces lo mismo, revisa que tu calendario no lo duplique. Lo que cambies o borres en KYRO no se actualiza solo en el calendario.')),
     section('Tus datos',
       h('p', null, 'Se guardan solo en este navegador, sin cuenta ni servidor. Si borras los datos del navegador, se pierden: guarda copias.'),
       h('p', { class: 'hint' }, state.lastBackup ? `Última copia: ${formatDay(toKey(new Date(state.lastBackup)), today()).toLowerCase()}.` : 'Aún no has guardado ninguna copia.'),

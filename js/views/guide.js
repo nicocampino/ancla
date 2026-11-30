@@ -9,7 +9,7 @@ const CARDS = [
   ['Planes «si… entonces»', ['Decidir de antemano la situación y la acción: «Cuando llegue a casa, dejo las llaves en el cuenco».', 'Hay buena evidencia general y estudios prometedores, sobre todo pequeños y en niños con TDAH.']],
   ['Qué tratamientos tienen apoyo', ['Existen medicamentos eficaces. Su elección, dosis y seguimiento son cosa de tu médico: nunca los cambies por tu cuenta.', 'La terapia cognitivo-conductual adaptada al TDAH en adultos muestra beneficios, sobre todo al practicar organización y planificación.', 'Esta app es un apoyo y no sustituye ninguno de esos tratamientos.']],
   ['Sueño y bienestar', ['Los problemas de sueño y el horario retrasado son frecuentes. Cuéntaselo a tu profesional.', 'Una rutina de noche y horarios regulares son un buen punto de partida. El ejercicio es saludable, aunque su efecto sobre el TDAH adulto está menos estudiado.', 'Las dificultades para regular emociones también son habituales. Mereces apoyo con ellas.']],
-  ['Cuando el sistema se cae', ['Pasará. Dejar de usarlo unos días no es un fracaso.', 'Para volver: abre «Hoy», manda lo viejo a «Algún día» y elige una sola cosa. Por eso Ancla no tiene rachas que perder.']],
+  ['Cuando el sistema se cae', ['Pasará. Dejar de usarlo unos días no es un fracaso.', 'Para volver: abre «Hoy», manda lo viejo a «Algún día» y elige una sola cosa. Por eso KYRO no tiene rachas que perder.']],
 ];
 
 export function renderGuide() {

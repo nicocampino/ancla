@@ -1,6 +1,6 @@
 # Investigación: TDAH, memoria y organización
 
-Resumen de lo que dice la evidencia y de cómo se traduce en cada función de Ancla.
+Resumen de lo que dice la evidencia y de cómo se traduce en cada función de KYRO (antes Ancla).
 **No es consejo médico.** Las fuentes están al final. Cuando la evidencia es débil, se indica.
 
 ## 1. Qué es el TDAH (lo esencial)
@@ -13,7 +13,7 @@ Resumen de lo que dice la evidencia y de cómo se traduce en cada función de An
 
 ## 2. Las dificultades que la app intenta compensar
 
-| Dificultad | Evidencia | Qué hace Ancla |
+| Dificultad | Evidencia | Qué hace KYRO |
 |---|---|---|
 | **Memoria prospectiva** (acordarse de hacer algo después) | Fallos **consistentes** en lo que depende de la hora («a las 5 llamo»). Lo que depende de un suceso falla menos si exige poco control ejecutivo. En adultos el fallo parece venir sobre todo de la **planificación**. | Convierte cada intención en una **señal externa con hora**: alarma en pantalla, sonido, vibración y notificación. Añade **exportación al calendario del teléfono** para cuando la app esté cerrada. |
 | **Percepción del tiempo** | Metaanálisis: déficits amplios de temporización en el TDAH. En adultos no se explican solo por la memoria de trabajo. | **Tiempo visible**: reloj grande, cuenta atrás a lo siguiente, disco que se vacía en Enfoque y avisos de **cuándo prepararse y cuándo salir** (trayecto + preparación). |
@@ -29,7 +29,7 @@ Resumen de lo que dice la evidencia y de cómo se traduce en cada función de An
 - **TCC para adultos**: los metaanálisis muestran mejoras moderadas o grandes frente a lista de espera y pequeñas o moderadas frente a controles activos. El ingrediente clave parece ser **aprender y practicar estrategias compensatorias concretas** (agenda, listas, dividir tareas). La «terapia metacognitiva» de Solanto se centra en la gestión del tiempo, la organización y la planificación, y su ensayo con 88 adultos fue positivo.
 - **Medicación**: eficaz. La deciden y ajustan los profesionales. La app solo **registra la toma** para evitar dudas («¿ya la tomé?») y pide confirmación antes de borrar ese registro.
 
-Ancla es **una modificación del entorno y una herramienta para practicar estrategias de TCC**. No es un tratamiento.
+KYRO es **una modificación del entorno y una herramienta para practicar estrategias de TCC**. No es un tratamiento.
 
 ## 4. Decisiones de diseño (y por qué)
 
@@ -44,7 +44,7 @@ Ancla es **una modificación del entorno y una herramienta para practicar estrat
 
 - **Body doubling** (trabajar acompañado): no hay ensayos controlados en adultos y los pocos estudios dan resultados mixtos. Solo aparece como sugerencia opcional en «Estoy bloqueado».
 - **Ejercicio**: es saludable, pero hay poca evidencia específica en adultos con TDAH.
-- **Apps para el TDAH en general**: la calidad media es baja (2 de 6 rasgos de «tecnología positiva») y faltan ensayos de eficacia. Hay que evaluar Ancla con su uso real.
+- **Apps para el TDAH en general**: la calidad media es baja (2 de 6 rasgos de «tecnología positiva») y faltan ensayos de eficacia. Hay que evaluar KYRO con su uso real.
 
 ## Fuentes
 

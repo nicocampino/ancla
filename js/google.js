@@ -13,9 +13,9 @@ export const SCOPES = {
 };
 
 export const FEATURES = [
-  ['calendarWrite', 'Tareas a Google Calendar', 'Tus tareas con fecha se copian a un calendario «Ancla» con sus avisos, que suenan aunque Ancla esté cerrada.'],
+  ['calendarWrite', 'Tareas a Google Calendar', 'Tus tareas con fecha se copian a un calendario «KYRO» con sus avisos, que suenan aunque la app esté cerrada.'],
   ['calendarRead', 'Ver mis citas de Calendar', 'Tus eventos aparecen en Hoy y Agenda, y el asistente los tiene en cuenta.'],
-  ['drive', 'Copia y sincronización en Drive', 'Tus datos se guardan solos en una carpeta oculta de Drive que solo ve Ancla.'],
+  ['drive', 'Copia y sincronización en Drive', 'Tus datos se guardan solos en una carpeta oculta de Drive que solo ve KYRO.'],
   ['gmail', 'Correos importantes (Gmail)', 'Ver correos destacados o importantes sin leer y convertirlos en tareas. Solo lectura.'],
 ];
 
@@ -152,15 +152,32 @@ async function loadProfile() {
   save();
 }
 
-// ---------- Calendar: tareas → calendario «Ancla» ----------
+// ---------- Calendar: tareas → calendario «KYRO» ----------
+
+const CALENDAR = { summary: 'KYRO', description: 'Tareas y avisos creados en KYRO' };
 
 async function ensureCalendar() {
   if (g.calendarId) return g.calendarId;
-  const cal = await api(`${CAL}/calendars`, { method: 'POST', body: { summary: 'Ancla', description: 'Tareas y avisos creados en Ancla', timeZone: timeZone() } });
+  const cal = await api(`${CAL}/calendars`, { method: 'POST', body: { ...CALENDAR, timeZone: timeZone() } });
   g.calendarId = cal.id;
+  g.calendarName = CALENDAR.summary;
   g.synced = {};
   save();
   return cal.id;
+}
+
+// La app se llamaba Ancla: el calendario que ya existía se renombra una sola vez.
+// Si falla por otra causa que no sea un calendario borrado, se reintenta en la próxima sincronización.
+async function renameCalendar(calendarId) {
+  if (g.calendarName === CALENDAR.summary) return;
+  try {
+    await api(`${CAL}/calendars/${encodeURIComponent(calendarId)}`, { method: 'PATCH', body: CALENDAR });
+  } catch (error) {
+    if (error.status === 404) throw error;
+    return;
+  }
+  g.calendarName = CALENDAR.summary;
+  save();
 }
 
 async function upsertEvent(calendarId, resource) {
@@ -178,6 +195,7 @@ export async function syncCalendar(retry = true) {
   const tz = timeZone();
   const desired = new Map(state.items.filter(wantsEvent).map((item) => [item.id, eventResource(item, tz)]));
   try {
+    await renameCalendar(calendarId);
     for (const [id, resource] of desired) {
       const hash = hashOf(JSON.stringify(resource));
       if (g.synced[id] === hash) continue;
@@ -196,7 +214,7 @@ export async function syncCalendar(retry = true) {
       save();
     }
   } catch (error) {
-    // Si borraste el calendario «Ancla» en Google, se crea de nuevo.
+    // Si borraste el calendario «KYRO» en Google, se crea de nuevo.
     if (error.status === 404 && retry) { g.calendarId = null; g.synced = {}; save(); return syncCalendar(false); }
     throw error;
   }
@@ -205,7 +223,7 @@ export async function syncCalendar(retry = true) {
   return undefined;
 }
 
-// ---------- Calendar: tus citas → Ancla ----------
+// ---------- Calendar: tus citas → KYRO ----------
 
 export async function fetchEvents() {
   const start = fromKey(today());

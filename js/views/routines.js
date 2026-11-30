@@ -5,7 +5,7 @@ import { exportItems } from './editor.js';
 
 const DAY_LABELS = [[1, 'L'], [2, 'M'], [3, 'X'], [4, 'J'], [5, 'V'], [6, 'S'], [0, 'D']];
 const TEMPLATES = [
-  ['🌅 Mañana', '08:00', 'Beber agua (1)\nMedicación, si te la han recetado (1)\nDesayunar (15)\nMirar «Hoy» en Ancla y elegir mis 3 (3)\nRevisar lista «Antes de salir» (2)'],
+  ['🌅 Mañana', '08:00', 'Beber agua (1)\nMedicación, si te la han recetado (1)\nDesayunar (15)\nMirar «Hoy» en KYRO y elegir mis 3 (3)\nRevisar lista «Antes de salir» (2)'],
   ['🌙 Antes de dormir', '22:00', 'Dejar llaves, cartera y bolsa en su sitio (3)\nPreparar la ropa de mañana (5)\nMirar la agenda de mañana (3)\nVaciar la cabeza: apuntar lo pendiente (5)\nPoner el teléfono a cargar lejos de la cama (1)'],
   ['🧹 Reinicio de 10 minutos', '19:00', 'Tirar basura visible (2)\nLlevar platos a la cocina (3)\nDevolver 5 cosas a su sitio (5)'],
 ];
@@ -93,6 +93,6 @@ export function renderRoutines(rerender, id) {
       h('div', { class: 'row' },
         TEMPLATES.map(([name, time, text]) => button(name, () => editRoutine(blank({ name, time, steps: parseSteps(text) })))),
         button('+ En blanco', () => editRoutine(blank()), 'primary'))),
-    state.routines.some((r) => r.time) && button('📲 Poner rutinas en el calendario del teléfono', () => exportItems([], state.routines, 'ancla-rutinas.ics')),
+    state.routines.some((r) => r.time) && button('📲 Poner rutinas en el calendario del teléfono', () => exportItems([], state.routines, 'kyro-rutinas.ics')),
   ];
 }

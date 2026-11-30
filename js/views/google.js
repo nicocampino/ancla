@@ -26,7 +26,7 @@ export function remoteBanner() {
   const g = google();
   if (!g.remoteNewer) return null;
   return h('section', { class: 'block warn' },
-    h('p', null, h('strong', null, g.remoteNewer.empty ? 'Tienes datos de Ancla guardados en Drive.' : 'Hay datos más recientes de Ancla en Drive, guardados desde otro dispositivo.')),
+    h('p', null, h('strong', null, g.remoteNewer.empty ? 'Tienes datos de KYRO guardados en Drive.' : 'Hay datos más recientes de KYRO en Drive, guardados desde otro dispositivo.')),
     h('p', null, `Guardados ${when(g.remoteNewer.savedAt)}. Si los cargas, sustituyen lo que hay en este dispositivo.`),
     h('div', { class: 'row' },
       button('Cargar desde Drive', async () => {
@@ -65,7 +65,7 @@ export function renderMail(rerender) {
   return [
     h('p', null, h('a', { href: '#/hoy' }, '← Hoy')),
     h('h1', null, '📧 Correos importantes'),
-    h('p', { class: 'hint' }, 'Sin leer, destacados o marcados como importantes en los últimos 14 días. Ancla solo los lee: no envía ni borra nada.'),
+    h('p', { class: 'hint' }, 'Sin leer, destacados o marcados como importantes en los últimos 14 días. KYRO solo los lee: no envía ni borra nada.'),
     button('↻ Actualizar', async () => { try { await fetchMail(); rerender(); } catch { toast('No pude leer el correo. Comprueba la conexión.'); } }, 'chip'),
     list.length ? h('ul', { class: 'items' }, list.map((m) => h('li', { class: 'item' },
       h('div', { class: 'item-body' },
@@ -82,7 +82,7 @@ export function renderMail(rerender) {
 export function renderGoogle(rerender) {
   const g = google();
   if (!configured()) {
-    return [back(), h('h1', null, 'Google'), h('p', { class: 'warn' }, 'La conexión con Google aún no está configurada en esta versión de Ancla.')];
+    return [back(), h('h1', null, 'Google'), h('p', { class: 'warn' }, 'La conexión con Google aún no está configurada en esta versión de KYRO.')];
   }
   const featureList = h('div', null, FEATURES.map(([id, title, text]) => h('label', { class: 'item feature' },
     h('input', { type: 'checkbox', class: 'check', checked: g.features[id], onchange: (e) => { setFeature(id, e.target.checked); rerender(); } }),
@@ -93,15 +93,15 @@ export function renderGoogle(rerender) {
 
   if (!linked()) {
     return [back(), h('h1', null, 'Google'),
-      h('p', null, 'Conecta tu cuenta para que Ancla use Calendar, Drive y Gmail. Elige qué quieres activar:'),
+      h('p', null, 'Conecta tu cuenta para que KYRO use Calendar, Drive y Gmail. Elige qué quieres activar:'),
       featureList,
       h('section', { class: 'block card' },
         h('h2', null, 'Qué vas a ver'),
         h('ol', null,
           h('li', null, 'Google te pedirá elegir tu cuenta.'),
-          g.features.gmail && h('li', null, 'Verás «Google no ha verificado esta app». Es normal en una app personal: pulsa «Configuración avanzada» y luego «Ir a Ancla».'),
+          g.features.gmail && h('li', null, 'Verás «Google no ha verificado esta app». Es normal en una app personal: pulsa «Configuración avanzada» y luego «Ir a Ancla», el nombre con el que sigue registrada en Google.'),
           h('li', null, 'Marca las casillas de los permisos que quieras dar y pulsa «Continuar».'))),
-      h('p', { class: 'hint' }, 'Ancla no tiene servidor: el acceso se queda en este dispositivo y puedes quitarlo cuando quieras desde aquí o desde tu cuenta de Google.'),
+      h('p', { class: 'hint' }, 'KYRO no tiene servidor: el acceso se queda en este dispositivo y puedes quitarlo cuando quieras desde aquí o desde tu cuenta de Google.'),
       button('🔗 Conectar con Google', () => connect(), 'primary large wide')];
   }
 
@@ -134,11 +134,11 @@ export function renderGoogle(rerender) {
     h('section', { class: 'block card' },
       h('h2', null, 'Bueno saber'),
       h('ul', null,
-        h('li', null, 'Los avisos del calendario «Ancla» suenan en tu iPhone aunque Ancla esté cerrada. Revisa que en la app Calendario esté visible el calendario «Ancla».'),
-        h('li', null, 'Si una tarea se repite o cambia en Ancla, el evento se actualiza solo. Si la marcas como hecha o la borras, desaparece del calendario.'),
-        h('li', null, 'Cada hora, más o menos, Google pide renovar el acceso: Ancla lo hace sola al abrirse (verás un parpadeo).'))),
+        h('li', null, 'Los avisos del calendario «KYRO» suenan en tu iPhone aunque la app esté cerrada. Revisa que en la app Calendario esté visible el calendario «KYRO» (antes se llamaba «Ancla»).'),
+        h('li', null, 'Si una tarea se repite o cambia en KYRO, el evento se actualiza solo. Si la marcas como hecha o la borras, desaparece del calendario.'),
+        h('li', null, 'Cada hora, más o menos, Google pide renovar el acceso: la app lo hace sola al abrirse (verás un parpadeo).'))),
     button('Desconectar Google', async () => {
-      if (!confirm('¿Desconectar Google? Ancla dejará de sincronizar. Tus datos y el calendario «Ancla» se quedan donde están.')) return;
+      if (!confirm('¿Desconectar Google? KYRO dejará de sincronizar. Tus datos y el calendario «KYRO» se quedan donde están.')) return;
       await disconnect();
       toast('Google desconectado.');
       rerender();

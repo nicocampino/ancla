@@ -26,11 +26,11 @@ const isInstalled = () => window.matchMedia?.('(display-mode: standalone)').matc
 
 export const ERRORS = {
   'not-allowed': {
-    title: 'El iPhone no ha dado permiso a Ancla para usar el micrófono o el reconocimiento de voz.',
+    title: 'El iPhone no ha dado permiso a KYRO para usar el micrófono o el reconocimiento de voz.',
     steps: [
       'Abre Ajustes → Apps → Safari → Micrófono y elige «Preguntar» o «Permitir».',
       'Abre Ajustes → Privacidad y seguridad → Reconocimiento de voz y, si aparece Safari, actívalo.',
-      'Cierra Ancla del todo (desliza hacia arriba) y vuelve a abrirla.',
+      'Cierra KYRO del todo (desliza hacia arriba) y vuelve a abrirla.',
       'Pulsa «Permitir micrófono» aquí abajo y acepta los avisos del iPhone.',
     ],
   },
@@ -40,15 +40,15 @@ export const ERRORS = {
       'Abre Ajustes → General → Teclado y activa «Activar dictado».',
       'En la misma pantalla, en «Idiomas de dictado», deja marcado Español.',
       'Si tienes restricciones: Ajustes → Tiempo de uso → Restricciones de contenido y privacidad → Apps permitidas → activa «Siri y Dictado».',
-      'Cierra Ancla del todo y vuelve a abrirla.',
+      'Cierra KYRO del todo y vuelve a abrirla.',
     ],
   },
   'audio-capture': {
     title: 'El iPhone no pudo abrir el micrófono.',
     steps: [
       'Comprueba que ninguna otra app lo esté usando (una llamada, una nota de voz, un vídeo).',
-      'Si pasa justo después de que Ancla te responda hablando, desactiva «El asistente responde en voz alta» en Más → Avisos y datos.',
-      'Cierra Ancla del todo y vuelve a abrirla.',
+      'Si pasa justo después de que KYRO te responda hablando, desactiva «El asistente responde en voz alta» en Más → Avisos y datos.',
+      'Cierra KYRO del todo y vuelve a abrirla.',
     ],
   },
   network: {
@@ -389,7 +389,7 @@ export function openAssistant({ listen = true } = {}) {
       const mic = button('🎙️ Hablar', () => (recognition ? stopListening() : startListening()), 'primary mic-big', { 'data-voice': '' });
       const examples = h('details', { class: 'card' }, h('summary', null, 'Qué puedo decir'),
         h('div', { class: 'examples' }, HELP.map((text) => button(text, () => { input.value = text; input.focus(); }, 'chip'))),
-        h('p', { class: 'hint' }, 'El reconocimiento de voz lo hace el sistema de tu teléfono (en iPhone, Apple). Ancla interpreta las órdenes en el propio dispositivo.'));
+        h('p', { class: 'hint' }, 'El reconocimiento de voz lo hace el sistema de tu teléfono (en iPhone, Apple). KYRO interpreta las órdenes en el propio dispositivo.'));
       const form = h('form', {
         class: 'park',
         onsubmit: (e) => {
@@ -490,7 +490,7 @@ export function renderVoiceSetup() {
     const voice = pickVoice();
     const mic = await microphoneState();
     const text = [
-      `Ancla · diagnóstico de voz · ${new Date().toISOString()}`,
+      `KYRO · diagnóstico de voz · ${new Date().toISOString()}`,
       `Navegador: ${navigator.userAgent}`,
       `Instalada: ${isInstalled()}`,
       `SpeechRecognition: ${window.SpeechRecognition ? 'estándar' : window.webkitSpeechRecognition ? 'webkit' : 'no'}`,
@@ -505,14 +505,14 @@ export function renderVoiceSetup() {
   return [
     h('p', null, h('a', { href: '#/mas' }, '← Más')),
     h('h1', null, 'Configurar voz'),
-    h('p', { class: 'hint' }, 'Sigue los pasos en orden. Ancla no puede cambiar los ajustes del iPhone por ti, pero aquí te dice exactamente qué tocar.'),
+    h('p', { class: 'hint' }, 'Sigue los pasos en orden. KYRO no puede cambiar los ajustes del iPhone por ti, pero aquí te dice exactamente qué tocar.'),
     h('section', { class: 'block' }, h('h2', null, 'Estado'), statusBox),
     h('section', { class: 'block card' },
       h('h2', null, 'Antes de empezar, en el iPhone'),
       h('ol', null,
         h('li', null, 'Ajustes → General → Teclado → activa «Activar dictado» (y deja Español en «Idiomas de dictado»).'),
         h('li', null, 'Ajustes → Apps → Safari → Micrófono → «Preguntar» o «Permitir».'),
-        h('li', null, 'Si acabas de cambiar algo, cierra Ancla del todo y vuelve a abrirla.'))),
+        h('li', null, 'Si acabas de cambiar algo, cierra KYRO del todo y vuelve a abrirla.'))),
     micButton,
     testButton,
     live,

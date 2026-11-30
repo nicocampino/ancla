@@ -1,10 +1,12 @@
-# Ancla ⚓
+# KYRO
 
-App web para **no olvidar** y **organizar el día** con TDAH. Funciona en el navegador y se puede instalar en el teléfono. No tiene cuenta, servidor de datos ni dependencias.
+**Piensa. Organiza. Ejecuta.** App web para **no olvidar** y **organizar el día** con TDAH. Funciona en el navegador y se puede instalar en el teléfono. No tiene cuenta, servidor de datos ni dependencias.
 
 La base científica de cada función está en [docs/INVESTIGACION.md](docs/INVESTIGACION.md).
 
-Identidad visual: la de KYRO, su evolución (negro mate `#1A1A1A`, plata `#C6C8CC` solo sobre oscuro, Goldenrod `#DBA12C` para el tiempo y lo principal, Dust Grey y Dark Coffee; símbolo «Impulso»; Manrope + Inter, incluidas en `fonts/` con licencia OFL).
+Antes se llamaba **Ancla**. Para no perder nada se mantienen la dirección (`/ancla/`), las claves de datos del navegador (`ancla.v1`, `ancla.google`), los nombres de las copias (`ancla-copia-*.json` y `ancla-datos.json` en Drive) y los identificadores de los eventos exportados. En Google Cloud la app sigue registrada como «Ancla».
+
+Identidad visual: la del sistema de diseño de KYRO (negro mate `#1A1A1A`, plata `#C6C8CC` solo sobre oscuro, Goldenrod `#DBA12C` para el tiempo y lo principal, Dust Grey y Dark Coffee; símbolo «Impulso»; Manrope + Inter, incluidas en `fonts/` con licencia OFL).
 
 ## Arrancar
 
@@ -28,16 +30,16 @@ npm test
 | **Rutinas** | Mañana, noche, reinicio de 10 minutos o tus propias rutinas, con avisos y un modo paso a paso que enseña una sola cosa. |
 | **Enfoque** | Temporizador visual, campo para aparcar distracciones y comparación de lo calculado con lo real. |
 | **Asistente de voz** (🎙️ en la barra) | Habla para apuntar, mover, posponer, cambiar avisos, trayecto y preparación, marcar como hecho, borrar (con confirmación) o preguntar «¿qué tengo mañana?». Responde en voz alta y cada cambio se puede deshacer. |
-| **Google** (Más → 🔗 Google) | Tareas con fecha → calendario «Ancla» de Google Calendar con sus avisos (suenan con Ancla cerrada); tus citas de Calendar en Hoy, Agenda y el asistente; copia automática en Drive; correos importantes de Gmail convertibles en tarea. |
+| **Google** (Más → 🔗 Google) | Tareas con fecha → calendario «KYRO» de Google Calendar con sus avisos (suenan con la app cerrada); tus citas de Calendar en Hoy, Agenda y el asistente; copia automática en Drive; correos importantes de Gmail convertibles en tarea. |
 | **Más** | Listas antes de salir, «¿Dónde lo dejé?», planes «si… entonces», revisión semanal, guía sobre el TDAH, avisos y copias de seguridad. |
 
 Cada tarea admite repetición, avisos previos, minutos de trayecto y de preparación (para avisar de cuándo salir), una estimación de duración, pasos y notas. La medicación tiene un tipo propio que registra la hora de la toma.
 
 ## ⚠️ Límite importante: los avisos
 
-Los avisos de Ancla (pantalla, sonido, vibración y notificación) **solo funcionan con la app abierta**. Ninguna app web puede programar alarmas locales fiables con el navegador cerrado, y en iPhone haría falta un servidor de notificaciones.
+Los avisos de KYRO (pantalla, sonido, vibración y notificación) **solo funcionan con la app abierta**. Ninguna app web puede programar alarmas locales fiables con el navegador cerrado, y en iPhone haría falta un servidor de notificaciones.
 
-Para lo que no puedes olvidar, usa **«📲 Al calendario del teléfono»**. Genera un archivo `.ics` con alarmas que tu calendario hará sonar aunque Ancla esté cerrada. **Haz una prueba** la primera vez: algunos calendarios importan sin alarmas. Los cambios posteriores en Ancla no se pasan solos al calendario.
+Para lo que no puedes olvidar, usa **«📲 Al calendario del teléfono»**. Genera un archivo `.ics` con alarmas que tu calendario hará sonar aunque la app esté cerrada. **Haz una prueba** la primera vez: algunos calendarios importan sin alarmas. Los cambios posteriores en KYRO no se pasan solos al calendario.
 
 ## Usarla en el teléfono
 
@@ -52,17 +54,17 @@ Instalada así, funciona sin conexión y el navegador no borra sus datos por fal
 
 ## Asistente de voz y privacidad
 
-Ancla interpreta las órdenes **en el propio dispositivo**: no usa ninguna IA externa ni envía tus tareas a un servidor. El paso de voz a texto lo hace el sistema (en iPhone, el dictado de Apple; en Chrome, Google), igual que al dictar en cualquier app. Si el navegador no deja escuchar directamente, el asistente abre un campo de texto y puedes dictar con el micrófono del teclado.
+KYRO interpreta las órdenes **en el propio dispositivo**: no usa ninguna IA externa ni envía tus tareas a un servidor. El paso de voz a texto lo hace el sistema (en iPhone, el dictado de Apple; en Chrome, Google), igual que al dictar en cualquier app. Si el navegador no deja escuchar directamente, el asistente abre un campo de texto y puedes dictar con el micrófono del teclado.
 
 ## Google (Calendar, Drive y Gmail)
 
-Ancla se conecta sin servidor: el inicio de sesión de Google devuelve un acceso que se guarda solo en ese dispositivo, dura una hora y se renueva al abrir la app.
+KYRO se conecta sin servidor: el inicio de sesión de Google devuelve un acceso que se guarda solo en ese dispositivo, dura una hora y se renueva al abrir la app.
 
 | Permiso | Para qué | Tipo |
 |---|---|---|
-| `calendar.app.created` | Crear y gestionar **solo** el calendario «Ancla» | — |
+| `calendar.app.created` | Crear y gestionar **solo** el calendario «KYRO» (el que ya existía como «Ancla» se renombra solo) | — |
 | `calendar.events.readonly` | Leer tus citas para mostrarlas | sensible |
-| `drive.appdata` | Copia en una carpeta oculta que solo ve Ancla | no sensible |
+| `drive.appdata` | Copia en una carpeta oculta que solo ve KYRO | no sensible |
 | `gmail.readonly` | Ver correos importantes sin leer (nunca envía ni borra) | restringido |
 
 El proyecto de Google Cloud es `ancla-516216`, en modo **prueba**: solo pueden conectarse los usuarios de prueba añadidos en *Google Auth Platform → Público*. Por el permiso de Gmail, Google muestra «app no verificada». El ID de cliente está en `js/config.js` y es público; el secreto de cliente no se usa.
@@ -86,4 +88,4 @@ tests/             pruebas (node --test)
 docs/              investigación
 ```
 
-Ancla es un apoyo y **no sustituye** el diagnóstico ni el tratamiento profesional.
+KYRO es un apoyo y **no sustituye** el diagnóstico ni el tratamiento profesional.

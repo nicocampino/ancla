@@ -88,7 +88,7 @@ function routineEvent(routine, today, stamp) {
 export const exportable = (items, today) => items.filter((i) => i.date && (isRepeating(i) || (!i.doneAt && i.date >= today)));
 
 export function buildIcs({ items = [], routines = [], today, stamp = new Date() }) {
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Ancla//ES', 'CALSCALE:GREGORIAN'];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//KYRO//ES', 'CALSCALE:GREGORIAN'];
   for (const item of items) lines.push(...itemEvent(item, stamp));
   for (const r of routines) if (r.time && r.days.length) lines.push(...routineEvent(r, today, stamp));
   lines.push('END:VCALENDAR');

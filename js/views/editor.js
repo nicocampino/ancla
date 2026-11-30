@@ -5,7 +5,7 @@ import { buildIcs } from '../lib/ics.js';
 
 const ALERTS = [[2880, '2 días antes'], [1440, '1 día antes'], [180, '3 horas antes'], [60, '1 hora antes'], [30, '30 min antes'], [10, '10 min antes']];
 
-export function exportItems(items, routines = [], name = 'ancla.ics') {
+export function exportItems(items, routines = [], name = 'kyro.ics') {
   download(name, buildIcs({ items, routines, today: today() }), 'text/calendar;charset=utf-8');
   toast('Archivo descargado. Ábrelo para añadirlo a tu calendario y comprueba que tenga las alarmas.');
 }
@@ -84,7 +84,7 @@ export function editItem(item) {
         const next = read();
         if (!next.title || !next.date) return toast('Ponle nombre y día primero.');
         saveItem(next);
-        exportItems([next], [], 'ancla-aviso.ics');
+        exportItems([next], [], 'kyro-aviso.ics');
         close();
       }),
       !isNew && button('Eliminar', () => {

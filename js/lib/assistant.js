@@ -37,7 +37,7 @@ export function prepare(input) {
     .replace(/^[¿¡"'«\s]+/, '').replace(/[.?!,;:"'»\s]+$/, '');
   let norm = plain(text);
   const strip = (regex) => { [text, norm] = replaceAligned(text, norm, regex, () => ''); };
-  strip(/^(?:(?:oye|hola|vale|bueno|ok|okay|por favor|porfa|ancla|asistente)[,\s]+)+/g);
+  strip(/^(?:(?:oye|hola|vale|bueno|ok|okay|por favor|porfa|ancla|kyro|kiro|kairo|asistente)[,\s]+)+/g);
   strip(/[,\s]+(?:por favor|porfa|gracias)$/g);
   strip(/^(?:(?:me |por favor )?(?:puedes|podrias|quiero que|necesito que)\s+)/g);
   // Números dichos con palabras en los sitios donde importan.

@@ -1,4 +1,4 @@
-// Traducción entre Ancla y Google (Calendar, Gmail). Funciones puras y probadas.
+// Traducción entre KYRO y Google (Calendar, Gmail). Funciones puras y probadas.
 import { fromKey, addDays, toKey, toTime } from './dates.js';
 import { occursOn, isRepeating } from './schedule.js';
 import { rrule } from './ics.js';
@@ -32,7 +32,7 @@ function shift(date, time, minutes) {
 
 export function eventResource(item, timeZone) {
   const date = firstDate(item);
-  const notes = [item.notes, item.steps?.length ? item.steps.map((s) => `• ${s.text}`).join('\n') : '', 'Creado con Ancla'].filter(Boolean);
+  const notes = [item.notes, item.steps?.length ? item.steps.map((s) => `• ${s.text}`).join('\n') : '', 'Creado con KYRO'].filter(Boolean);
   const res = {
     id: eventId(item.id),
     summary: `${item.kind === 'med' ? '💊 ' : ''}${item.title}`,

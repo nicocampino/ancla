@@ -89,7 +89,7 @@ export function unstuck() {
 
 function welcome() {
   return h('section', { class: 'block welcome' },
-    h('h2', null, 'Bienvenido a Ancla'),
+    h('h2', null, 'Bienvenido a KYRO'),
     h('p', null, 'La idea es sencilla: no lo guardes en la cabeza. Escríbelo abajo en cuanto aparezca, aunque esté a medias.'),
     h('p', null, 'Prueba: «llamar al dentista mañana a las 10».'),
     h('p', { class: 'warn' }, 'Importante: los avisos de esta app solo suenan mientras está abierta. Para lo que no puedes olvidar, usa «📲 Al calendario del teléfono».'),
