@@ -9,6 +9,7 @@ import { unstuck } from './views/today.js';
 import { editItem } from './views/editor.js';
 import { active, tokenValid, linked, fetchMail, syncAll, calendarEvents, reconnect } from './google.js';
 import { jarvisOn, rewriteWithJarvis } from './jarvis.js';
+import { salute, cleanName } from './lib/greeting.js';
 
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 const ctx = { lastId: null };
@@ -454,7 +455,10 @@ export function openAssistant({ listen = true } = {}) {
       resumeAudio();
       panel = null;
     });
-    if (!messages.length) add('bot', 'Hola. Toca «Hablar» y dime qué quieres apuntar o cambiar.');
+    if (!messages.length) {
+      const name = cleanName(state.settings.name);
+      add('bot', `${salute(new Date())}${name ? `, ${name}` : ''}. Toca «Hablar» y dime qué quieres apuntar o cambiar.`);
+    }
     else renderLog();
   }
   updateMic();

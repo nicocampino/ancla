@@ -9,6 +9,7 @@ import { enableAlerts } from './today.js';
 import { notificationsState } from '../alarms.js';
 import { openAssistant, canListen } from '../voice.js';
 import { HELP } from '../lib/assistant.js';
+import { cleanName } from '../lib/greeting.js';
 
 const MENU = [
   ['#/asistente', '🎙️ Asistente de voz', 'Apunta, mueve y ajusta avisos hablando'],
@@ -174,6 +175,14 @@ export function renderSettings() {
       h('label', { class: 'next-step' }, h('input', { type: 'checkbox', checked: state.settings.voiceReplies, onchange: (e) => commit((s) => { s.settings.voiceReplies = e.target.checked; }) }), 'El asistente responde en voz alta'),
       h('fieldset', null, h('legend', null, 'Avisos por defecto al apuntar con hora'), h('div', { class: 'row' }, defaultsBox)),
       h('p', { class: 'hint' }, 'Si exportas dos veces lo mismo, revisa que tu calendario no lo duplique. Lo que cambies o borres en KYRO no se actualiza solo en el calendario.')),
+    section('Saludo del asistente',
+      h('label', { class: 'next-step' }, h('input', { type: 'checkbox', checked: state.settings.greet !== false, onchange: (e) => commit((s) => { s.settings.greet = e.target.checked; }) }), 'Saludarme al abrir la app'),
+      h('label', { class: 'next-step' }, h('input', { type: 'checkbox', checked: state.settings.greetAloud !== false, disabled: state.settings.greet === false, onchange: (e) => commit((s) => { s.settings.greetAloud = e.target.checked; }) }), 'Decirlo en voz alta'),
+      h('p', { class: 'hint' }, 'El navegador no deja hablar a una web hasta que la tocas, así que lo dice con tu primer toque. Si ese toque es el micrófono, no lo dice para no taparte.'),
+      field('Cómo quieres que te llame', h('input', {
+        id: 'greet-name', maxlength: 30, autocomplete: 'given-name', value: state.settings.name || '', placeholder: 'Opcional',
+        onchange: (e) => commit((s) => { s.settings.name = cleanName(e.target.value); }),
+      }), 'Se guarda solo en este dispositivo y en tus copias.')),
     section('Tus datos',
       h('p', null, 'Se guardan solo en este navegador, sin cuenta ni servidor. Si borras los datos del navegador, se pierden: guarda copias.'),
       h('p', { class: 'hint' }, state.lastBackup ? `Última copia: ${formatDay(toKey(new Date(state.lastBackup)), today()).toLowerCase()}.` : 'Aún no has guardado ninguna copia.'),

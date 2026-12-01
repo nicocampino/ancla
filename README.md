@@ -25,7 +25,7 @@ npm test
 | Pantalla | Para qué |
 |---|---|
 | **Barra de captura** (siempre abajo) | Apuntar en segundos: «llamar al dentista mañana a las 10», «pastilla todos los días a las 8», «sacar la ropa en 20 minutos». Enseña lo que entendió antes de guardar. |
-| **Hoy** | Reloj, cuenta atrás a lo siguiente («Prepárate en…», «Sal en…»), 3 prioridades, lo atrasado sin culpa, rutinas y botón «Estoy bloqueado». |
+| **Hoy** | Saludo del asistente al abrir la app (cuánto queda hoy y qué es lo siguiente; en voz alta con el primer toque, porque los navegadores no dejan hablar antes), reloj, cuenta atrás a lo siguiente («Prepárate en…», «Sal en…»), 3 prioridades, lo atrasado sin culpa, rutinas y botón «Estoy bloqueado». El saludo y tu nombre se configuran en Más → Avisos y datos. |
 | **Agenda** | Calendario por **mes, semana y día**: cuántas cosas tiene cada día, cuánto has hecho, el día más cargado y los días libres; barras de carga de la semana y el día por horas, con los huecos sin nada. También la lista de los próximos 30 días, la bandeja sin fecha, la búsqueda y la exportación al calendario. Lo que se repite a diario se oculta salvo que lo pidas. |
 | **Rutinas** | Mañana, noche, reinicio de 10 minutos o tus propias rutinas, con avisos y un modo paso a paso que enseña una sola cosa. |
 | **Enfoque** | Temporizador visual, campo para aparcar distracciones y comparación de lo calculado con lo real. |

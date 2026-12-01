@@ -5,13 +5,13 @@ import { parseCapture } from './lib/parser.js';
 import { formatDay, toKey, toTime } from './lib/dates.js';
 import { checkAlarms, unlockAudio } from './alarms.js';
 import { editItem } from './views/editor.js';
-import { renderToday } from './views/today.js';
+import { renderToday, greetingToSpeak, skipGreetingVoice, greetingAway, greetingBack } from './views/today.js';
 import { renderAgenda } from './views/agenda.js';
 import { renderRoutines } from './views/routines.js';
 import { renderFocus, tickFocus } from './views/focus.js';
 import { renderMore, renderAssistantHelp, renderLists, renderPlaces, renderPlans, renderReview, renderSettings } from './views/more.js';
 import { renderGuide } from './views/guide.js';
-import { openAssistant, unlockSpeech, renderVoiceSetup } from './voice.js';
+import { openAssistant, unlockSpeech, renderVoiceSetup, speak } from './voice.js';
 import { consumeRedirect, startGoogle, onGoogleChange } from './google.js';
 import { renderGoogle, renderMail } from './views/google.js';
 import { renderJarvis } from './views/jarvis.js';
@@ -106,6 +106,16 @@ setupCapture();
 document.getElementById('voice-button').addEventListener('click', () => openAssistant());
 subscribe(() => { render(); if (store.saveFailed) toast('⚠️ No se pudo guardar. Libera espacio y guarda una copia.'); });
 window.addEventListener('hashchange', () => { render(); main.focus({ preventScroll: true }); });
+// El saludo se dice en voz alta con el primer toque (antes, el navegador no deja hablar).
+// Nunca si ese toque es el micrófono (en iPhone impediría escuchar) ni sobre una ventana abierta (un aviso).
+const sayGreeting = (e) => {
+  if (e.target?.closest?.('[data-voice], [data-quiet]') || document.querySelector('dialog[open]')) { skipGreetingVoice(); return; }
+  const text = greetingToSpeak();
+  if (text) speak(text, true);
+};
+document.addEventListener('pointerdown', sayGreeting, true);
+document.addEventListener('keydown', sayGreeting, true);
+
 // Desbloquea sonido y voz con el primer toque, salvo si es el micrófono:
 // en iPhone, reproducir audio justo antes de escuchar impide reconocer la voz.
 const unlockOnce = (e) => {
@@ -144,7 +154,13 @@ setInterval(() => {
   if (seconds % 30 === 0 && ['hoy', 'agenda'].includes(route().name) && !busy()) render();
 }, 1000);
 // En «Configurar voz» no se redibuja: los avisos de permiso del iPhone no deben borrar el resultado de la prueba.
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkAlarms(); if (!busy() && route().name !== 'voz') render(); } });
+// Volver a la app tras una hora fuera cuenta como abrirla: saluda otra vez.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { greetingAway(); return; }
+  greetingBack();
+  checkAlarms();
+  if (!busy() && route().name !== 'voz') render();
+});
 
 navigator.storage?.persist?.().catch(() => {});
 if ('serviceWorker' in navigator) {

@@ -7,6 +7,8 @@ import { calendarEvents } from '../google.js';
 import { eventRow, remoteBanner, reconnectBanner, mailCard } from './google.js';
 import { itemRow, section } from './common.js';
 import { notificationsState, unlockAudio, chime } from '../alarms.js';
+import { greetingParts } from '../lib/greeting.js';
+import { speak, openAssistant } from '../voice.js';
 
 export async function enableAlerts() {
   unlockAudio();
@@ -25,9 +27,9 @@ function hourBar(minutes) {
   return h('div', { class: 'next-bar', 'aria-hidden': 'true' }, fill);
 }
 
-function nowCard(key) {
-  const now = Date.now();
-  const next = itemsOn(state.items, key)
+// Lo siguiente con hora de hoy (tareas y citas de Google). `grace`: cuánto tiempo sigue contando lo que ya empezó.
+function nextUp(key, now, grace) {
+  return itemsOn(state.items, key)
     .filter((i) => i.time && !isDone(i, key))
     .map((i) => ({ item: i, alerts: alertsFor(i, key) }))
     .map((x) => ({ ...x, start: x.alerts.find((a) => a.before === 0).at }))
@@ -35,7 +37,12 @@ function nowCard(key) {
     .concat(eventsOn(calendarEvents(), key).filter((e) => e.time)
       .map((e) => ({ item: { title: e.title, time: e.time, travel: 0, prep: 0 }, start: fromKey(key, e.time).getTime() })))
     .sort((a, b) => a.start - b.start)
-    .find((x) => x.start > now - 15 * 60000);
+    .find((x) => x.start > now - grace);
+}
+
+function nowCard(key) {
+  const now = Date.now();
+  const next = nextUp(key, now, 15 * 60000);
   const date = new Date();
   const day = date.toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
   const top = h('div', { class: 'next-top' },
@@ -87,6 +94,57 @@ export function unstuck() {
   ]);
 }
 
+// ---------- Saludo del asistente ----------
+// Sale al abrir la app y al volver tras una hora fuera. Los navegadores no dejan hablar
+// hasta que tocas la pantalla, así que en voz alta lo dice con el primer toque (ver app.js).
+const AWAY = 60 * 60000;
+const SPEAK_WINDOW = 3 * 60000; // si el primer toque llega más tarde, ya no lo dice
+const greet = { since: Date.now(), hidden: false, spoken: false, awaySince: null };
+
+export function todayGreeting(date = new Date()) {
+  const key = today();
+  const todays = itemsOn(state.items, key);
+  const pending = todays.filter((i) => !isDone(i, key)).length;
+  const up = nextUp(key, date.getTime(), 0);
+  return greetingParts({
+    date,
+    name: state.settings.name,
+    pending,
+    done: todays.length - pending,
+    carried: carriedOver(state.items, key).length,
+    next: up ? { title: up.item.title, time: up.item.time, minutes: Math.ceil((up.start - date.getTime()) / 60000) } : null,
+    tomorrow: itemsOn(state.items, addDays(key, 1)).length,
+  });
+}
+
+const greetingOn = () => state.settings.greet !== false && !greet.hidden;
+
+/** El texto que hay que decir en voz alta ahora, o null. Solo una vez por saludo. */
+export function greetingToSpeak() {
+  if (!greetingOn() || state.settings.greetAloud === false || greet.spoken || Date.now() - greet.since > SPEAK_WINDOW) return null;
+  greet.spoken = true;
+  return todayGreeting().join(' ');
+}
+/** El primer toque fue el micrófono o una ventana abierta: ese saludo ya no se dice. */
+export function skipGreetingVoice() { greet.spoken = true; }
+export function greetingAway() { greet.awaySince = Date.now(); }
+export function greetingBack() {
+  if (greet.awaySince && Date.now() - greet.awaySince >= AWAY) Object.assign(greet, { since: Date.now(), hidden: false, spoken: false });
+  greet.awaySince = null;
+}
+
+function greetingCard(rerender) {
+  if (!greetingOn()) return null;
+  const [hello, ...rest] = todayGreeting();
+  return h('section', { class: 'greet', 'aria-label': 'Saludo del asistente' },
+    h('p', { class: 'greet-hello' }, hello),
+    rest.length > 0 && h('p', { class: 'greet-text' }, rest.join(' ')),
+    h('div', { class: 'row' },
+      button('🔊 Escuchar', () => { greet.spoken = true; speak(todayGreeting().join(' '), true); }, 'chip', { 'data-quiet': '' }),
+      button('🎙️ Hablar', () => openAssistant(), 'chip', { 'data-voice': '' }),
+      button('Ocultar', () => { greet.hidden = true; greet.spoken = true; rerender?.(); }, 'chip ghost', { 'data-quiet': '' })));
+}
+
 function welcome() {
   return h('section', { class: 'block welcome' },
     h('h2', null, 'Bienvenido a KYRO'),
@@ -99,7 +157,7 @@ function welcome() {
       button('Entendido', () => commit((s) => { s.settings.welcomed = true; }), 'ghost')));
 }
 
-export function renderToday() {
+export function renderToday(rerender) {
   const key = today();
   const todays = itemsOn(state.items, key);
   const carried = carriedOver(state.items, key);
@@ -114,6 +172,7 @@ export function renderToday() {
   const gToday = eventsOn(calendarEvents(), key);
 
   return [
+    greetingCard(rerender),
     nowCard(key),
     !state.settings.welcomed && welcome(),
     remoteBanner(),
