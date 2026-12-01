@@ -24,7 +24,7 @@ from .audio import Utterance
 from .brain import clean, split_sentences
 from .events import Bus, now_ms
 from .wake import _norm as normalize
-from .wake import control_command, find_wake, interrupts, is_agenda_request, memory_command
+from .wake import control_command, find_wake, interrupts, is_agenda_request, memory_command, rejoin
 
 log = logging.getLogger("kyro.engine")
 
@@ -45,6 +45,11 @@ TEXTS = {
                 "es": "Ahora no llego a OpenJarvis. Arráncalo en tu Mac y vuelve a intentarlo."},
     "agenda": {"en": "I can't see or change your agenda from here yet. Tell the assistant in the KYRO app and it'll take care of it.",
                "es": "Desde aquí todavía no puedo ver ni cambiar tu agenda. Díselo al asistente de la app de KYRO y lo apunta."},
+    "no_app": {"en": "To manage your agenda, open KYRO in Chrome on this Mac and turn on the Mac voice engine in Más, Asistente de voz.",
+               "es": "Para tu agenda, abre KYRO en Chrome en este Mac y activa el motor de voz del Mac en Más, Asistente de voz."},
+    "app_timeout": {"en": "The KYRO app didn't answer in time. Check that it's open in Chrome.",
+                    "es": "La app de KYRO no ha contestado a tiempo. Mira que esté abierta en Chrome."},
+    "done": {"en": "Done.", "es": "Hecho."},
     "remembered": {"en": "Got it, I'll remember that.", "es": "Hecho, lo recordaré."},
     "already": {"en": "I already had that one.", "es": "Eso ya lo tenía."},
     "forgot": {"en": "Done, I've forgotten that.", "es": "Hecho, lo he olvidado."},
@@ -69,8 +74,10 @@ def recall_text(items: list[tuple[str, str]], lang: str) -> str:
 class Engine:
     def __init__(self, stt, brain, speaker, bus: Bus, *, reply_lang: str = "en", translate: bool = True,
                  attentive_seconds: float = 30.0, clock: Callable[[], float] = time.monotonic,
-                 memory=None, on_settings: Callable[[dict], None] = lambda settings: None):
+                 memory=None, on_settings: Callable[[dict], None] = lambda settings: None, bridge=None):
         self.stt, self.brain, self.speaker, self.bus = stt, brain, speaker, bus
+        self.bridge = bridge  # la página de KYRO: agenda, avisos, Google (ver bridge.py)
+        self.app_question_until = 0.0  # la app preguntó algo («¿lo borro?»): la siguiente frase es para ella
         self.memory = memory  # memoria de KYRO en OpenJarvis (personas/kyro/MEMORY.md)
         self.on_settings = on_settings  # guarda el idioma y la traducción para el próximo arranque
         self.reply_lang, self.translate, self.attentive_seconds, self.clock = reply_lang, translate, attentive_seconds, clock
@@ -221,15 +228,24 @@ class Engine:
         self.speaker.stop()
 
     def handle(self, text: str) -> None:
-        text = text.strip()
+        text = rejoin(text).strip()
         if not text:
             return self.attend()
         control = control_command(text)
         if control:
             return self.run_control(control)
+        if self.bridge is not None and self.clock() < self.app_question_until:
+            return self.via_app(text)  # contesta a lo que preguntó la app («sí», «no», «el segundo»…)
         remember = memory_command(text) if self.memory is not None else None
         if remember:
             return self.run_memory(remember, text)
+        if is_agenda_request(text) and self.bridge is not None:
+            if self.bridge.available():
+                return self.via_app(text)
+            log.info("Tú (agenda, sin la app abierta): %s", text)
+            self.phase = "attentive"
+            self._publish(heard=text, heard_en=None)
+            return self.say(TEXTS["no_app"][self.reply_lang])
         if is_agenda_request(text):
             log.info("Tú (agenda, aún sin conectar): %s", text)
             self.phase = "attentive"
@@ -287,6 +303,45 @@ class Engine:
                 if turn == self.turn and english:
                     self._publish(heard_en=english)
             except Exception as exc:  # la traducción es un extra: si falla, no pasa nada
+                log.info("Sin traducción: %s", exc)
+
+    def via_app(self, text: str) -> None:
+        """La agenda la lleva la app de KYRO: se le pasa la frase y se dice lo que conteste."""
+        if self.responding:
+            self.speaker.stop()
+        self.turn += 1
+        turn = self.turn
+        log.info("Tú (agenda → app de KYRO): %s", text)
+        self.phase = "attentive"
+        self.cancelled = False
+        self.responding = True
+        self.app_question_until = 0.0
+        self._publish(heard=text, heard_en=None, reply="", turn=turn)
+        threading.Thread(target=self._app_worker, args=(text, turn), name="kyro-app", daemon=True).start()
+
+    def _app_worker(self, text: str, turn: int) -> None:
+        started = time.monotonic()
+        result = self.bridge.ask(text, self.reply_lang)
+        if turn != self.turn or self.cancelled:
+            return
+        if result is None:
+            reply = TEXTS["app_timeout"][self.reply_lang]
+        else:
+            reply = result.get("text") or TEXTS["done"][self.reply_lang]
+            if result.get("ask"):
+                self.app_question_until = self.clock() + 120
+        log.info("App de KYRO (%.1f s): %s", time.monotonic() - started, reply)
+        self.responding = False
+        self._publish(reply=reply)
+        self.speaker.say(reply)
+        if not self.speaker.busy() and self.phase != "paused":
+            self.attend()
+        if self.translate and self.reply_lang == "en":
+            try:
+                english = self.brain.translate(text)
+                if turn == self.turn and english:
+                    self._publish(heard_en=english)
+            except Exception as exc:  # la traducción es un extra
                 log.info("Sin traducción: %s", exc)
 
     def run_memory(self, command: dict, text: str) -> None:

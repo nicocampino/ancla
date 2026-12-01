@@ -91,7 +91,8 @@ fi
 
 if ! ollama list >/dev/null 2>&1; then
   echo "Arrancando Ollama…"
-  nohup ollama serve > "$OJ_HOME/.state/ollama.log" 2>&1 &
+  # Un solo modelo cargado a la vez: con 8 GB, dos modelos juntos llenan la memoria.
+  OLLAMA_MAX_LOADED_MODELS=1 nohup ollama serve > "$OJ_HOME/.state/ollama.log" 2>&1 &
   for _ in $(seq 1 60); do ollama list >/dev/null 2>&1 && break; sleep 1; done
 fi
 if ! ollama list | awk 'NR > 1 { print $1 }' | grep -qx "$MODEL"; then
@@ -118,5 +119,8 @@ fi
 
 echo "OpenJarvis para KYRO en http://127.0.0.1:$PORT (modelo $MODEL). Ctrl+C para pararlo."
 
+# Contexto de 4096 tokens (OpenJarvis pide 16384): a KYRO le sobra y en un Mac de 8 GB la diferencia
+# son unos 2 GB de memoria (qwen3:4b pasaba de 3 a 5,6 GB y el Mac se ponía a usar el disco).
+JARVIS_NUM_CTX="${KYRO_NUM_CTX:-4096}" \
 OPENJARVIS_CONFIG="$CONFIG" OPENJARVIS_CORS_ORIGINS="$ORIGINS" OPENJARVIS_API_KEY="$(cat "$KEYFILE")" \
   exec jarvis serve --host 127.0.0.1 --port "$PORT" --engine ollama --model "$MODEL" --agent simple

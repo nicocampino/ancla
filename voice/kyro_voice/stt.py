@@ -44,8 +44,13 @@ def _load(model_size: str, device: str):
     raise RuntimeError(f"No pude cargar Whisper {model_size}: {last}")
 
 
+# Pistas de vocabulario para Whisper: sin ellas oía «Voy a llamar» por «Borra llamar» y «recuerda me»
+# por «recuérdame» (medido con las mismas grabaciones).
+HINTS = "KYRO, recuérdame, apunta, borra, mueve, avísame, olvida"  # sin frases: «qué tengo» hacía que se la saltara
+
+
 class Transcriber:
-    def __init__(self, wake_model: str = "base", command_model: str = "small", device: str = "auto", hotwords: str = "KYRO"):
+    def __init__(self, wake_model: str = "base", command_model: str = "small", device: str = "auto", hotwords: str = HINTS):
         self.wake_model, self.command_model, self.device, self.hotwords = wake_model, command_model, device, hotwords
         self._quick = None
         self._full = None
@@ -60,7 +65,7 @@ class Transcriber:
             self._full, self.devices["command"] = _load(self.command_model, self.device)
 
     @staticmethod
-    def has_speech(audio: np.ndarray, min_ms: int = 250) -> bool:
+    def has_speech(audio: np.ndarray, min_ms: int = 150) -> bool:
         """Silero VAD (incluido en faster-whisper): descarta ruidos antes de gastar en transcribir."""
         from faster_whisper.vad import VadOptions, get_speech_timestamps
 

@@ -31,6 +31,13 @@ class WakeTest(unittest.TestCase):
         self.assertFalse(find_wake("el vuelo sale de El Cairo").found)
         self.assertTrue(find_wake("bueno, oye Kyro, ¿qué hora es?", strict=True).found)
 
+    def test_junta_lo_que_whisper_separa(self):
+        from kyro_voice.wake import rejoin
+        self.assertEqual(rejoin("recuerda me llamar al dentista"), "recuerdame llamar al dentista")
+        self.assertEqual(rejoin("Avisa me 10 minutos antes"), "Avisame 10 minutos antes")
+        self.assertEqual(rejoin("mueve lo al lunes"), "muevelo al lunes")
+        self.assertEqual(rejoin("lo que me dijo"), "lo que me dijo")  # nada que juntar
+
     def test_ordenes_de_control(self):
         self.assertEqual(control_command("¡Para!"), {"type": "stop"})
         self.assertEqual(control_command("duérmete"), {"type": "sleep"})
@@ -322,6 +329,87 @@ class MemoryTest(unittest.TestCase):
         engine.attend()
         engine.process(utt(1))
         self.assertEqual(saved, [{"reply_language": "es", "translate": True}])
+
+
+class FakeBridge:
+    """Hace de página de KYRO: contesta con lo que le digamos."""
+
+    def __init__(self, answers, online=True):
+        self.answers, self.online, self.asked = list(answers), online, []
+
+    def available(self):
+        return self.online
+
+    def ask(self, text, lang):
+        self.asked.append((text, lang))
+        return self.answers.pop(0) if self.answers else None
+
+
+class BridgeTest(unittest.TestCase):
+    def make(self, quick, bridge):
+        engine = Engine(FakeSTT(quick), FakeBrain(), FakeSpeaker(), Bus(), bridge=bridge)
+        engine.attend()
+        return engine
+
+    def wait(self, engine):
+        for _ in range(200):
+            if not engine.responding:
+                return
+            time.sleep(0.01)
+
+    def test_la_agenda_va_a_la_app_y_se_dice_su_respuesta(self):
+        bridge = FakeBridge([{"text": "Tomorrow you have one thing: at 10 AM, Dentista.", "ask": None}])
+        engine = self.make({1: "¿qué tengo mañana?"}, bridge)
+        engine.process(utt(1))
+        self.wait(engine)
+        self.assertEqual(bridge.asked, [("¿qué tengo mañana?", "en")])
+        self.assertEqual(engine.speaker.said, ["Tomorrow you have one thing: at 10 AM, Dentista."])
+        self.assertEqual(engine.brain.asked, [])  # el modelo no interviene
+
+    def test_si_la_app_pregunta_la_siguiente_frase_es_para_ella(self):
+        bridge = FakeBridge([{"text": "Should I delete “Comprar pan”?", "ask": "confirm"}, {"text": "Deleted: Comprar pan.", "ask": None}])
+        engine = self.make({1: "borra comprar pan", 2: "sí"}, bridge)
+        engine.process(utt(1))
+        self.wait(engine)
+        engine.process(utt(2))  # «sí» no es una orden de agenda, pero contesta a la app
+        self.wait(engine)
+        self.assertEqual([t for t, _ in bridge.asked], ["borra comprar pan", "sí"])
+        self.assertEqual(engine.speaker.said[-1], "Deleted: Comprar pan.")
+        self.assertEqual(engine.app_question_until, 0.0)
+
+    def test_sin_la_app_abierta_lo_dice(self):
+        bridge = FakeBridge([], online=False)
+        engine = self.make({1: "recuérdame llamar a mamá mañana"}, bridge)
+        engine.process(utt(1))
+        self.assertEqual(bridge.asked, [])
+        self.assertIn("open KYRO in Chrome", engine.speaker.said[-1])
+
+    def test_si_la_app_no_contesta(self):
+        engine = self.make({1: "¿qué tengo hoy?"}, FakeBridge([]))
+        engine.process(utt(1))
+        self.wait(engine)
+        self.assertIn("didn't answer", engine.speaker.said[-1])
+
+    def test_puente_real_solo_actua_una_pestana(self):
+        from kyro_voice.bridge import Bridge
+        bus = Bus()
+        bus.clients = 1
+        bridge = Bridge(bus, timeout=2)
+        result = {}
+        worker = threading.Thread(target=lambda: result.update(r=bridge.ask("qué tengo hoy", "en")))
+        worker.start()
+        for _ in range(100):
+            if bus.state.get("command"):
+                break
+            time.sleep(0.01)
+        cid = bus.state["command"]["id"]
+        self.assertTrue(bridge.claim(cid))
+        self.assertFalse(bridge.claim(cid))  # la segunda pestaña no la ejecuta
+        self.assertFalse(bridge.reply("otra", {"text": "x"}))
+        self.assertTrue(bridge.reply(cid, {"text": "Today you have nothing pending.", "ask": "rm -rf"}))
+        worker.join()
+        self.assertEqual(result["r"], {"text": "Today you have nothing pending.", "ask": None})
+        self.assertIsNone(bus.state["command"])
 
 
 if __name__ == "__main__":

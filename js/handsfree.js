@@ -11,7 +11,7 @@ import { state, commit } from './store.js';
 import { h, button } from './dom.js';
 import {
   handle, speakingNow, stopSpeaking, voiceEvents, speechLang, lastMessages, replayBlocked, voiceBlocked,
-  unlockSpeech, microphoneState, openAssistant, replyLang, speak, englishVoices, pickVoice,
+  unlockSpeech, microphoneState, openAssistant, replyLang, speak, englishVoices, pickVoice, runFromEngine,
 } from './voice.js';
 import { findWake, interrupts, controlCommand, guessLanguage } from './lib/wake.js';
 import { plain } from './lib/parser.js';
@@ -210,7 +210,7 @@ document.addEventListener('visibilitychange', () => {
 // Si está en marcha en este ordenador y lo activas en ajustes, la burbuja enseña su estado
 // y el navegador no escucha por su cuenta (serían dos micrófonos contestando a la vez).
 const MAC_URL = 'http://127.0.0.1:47815';
-const mac = { on: false, state: {}, source: null, retry: null };
+const mac = { on: false, state: {}, source: null, retry: null, seen: new Set() };
 const macWanted = () => state.settings.voiceEngine === true && !IOS && 'EventSource' in window;
 
 function connectMac() {
@@ -221,6 +221,8 @@ function connectMac() {
   source.onmessage = (e) => {
     try { mac.state = JSON.parse(e.data); } catch { return; }
     if (!mac.on) { mac.on = true; hf.want = false; abortRec(); mountDock(); }
+    const command = mac.state.command;
+    if (command?.id && !mac.seen.has(command.id)) { mac.seen.add(command.id); runMacCommand(command); }
     draw();
   };
   source.onerror = () => {
@@ -242,6 +244,23 @@ function disconnectMac() {
   mac.source = null;
   mac.on = false;
   mac.state = {};
+}
+
+const macPost = (path, body) => fetch(`${MAC_URL}${path}`, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+});
+
+// Una petición de agenda que oyó el motor del Mac: la primera pestaña que la reclama la ejecuta
+// con las reglas de KYRO (tus tareas y tu Google viven aquí) y le devuelve la respuesta para que la diga.
+async function runMacCommand(command) {
+  try {
+    const claim = await macPost('/claim', { id: command.id });
+    if (!claim.ok) return; // otra pestaña de KYRO ya la tiene
+    const result = await runFromEngine(command.text, command.lang);
+    await macPost('/reply', { id: command.id, text: result.text, ask: result.ask });
+  } catch (error) {
+    console.warn('KYRO: no pude atender la orden del motor del Mac', error);
+  }
 }
 
 async function macControl(action) {

@@ -1,5 +1,5 @@
 // Funciona sin conexión: primero la red (para recibir cambios) y, si falla, la copia guardada.
-const CACHE = 'ancla-v13';
+const CACHE = 'ancla-v14';
 const FILES = [
   './', 'index.html', 'css/styles.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'fonts/inter.woff2', 'fonts/manrope.woff2',
   'js/app.js', 'js/store.js', 'js/dom.js', 'js/alarms.js', 'js/voice.js', 'js/google.js', 'js/config.js',

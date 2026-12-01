@@ -23,6 +23,7 @@ class Bus:
     def __init__(self):
         self.state: dict = {}
         self.version = 0
+        self.clients = 0  # páginas de KYRO conectadas ahora mismo
         self._cond = threading.Condition()
 
     def update(self, **changes) -> None:
@@ -41,7 +42,8 @@ class Bus:
             return self.version, dict(self.state)
 
 
-def serve(bus: Bus, port: int, origins: list[str], control: Callable[[str], bool]) -> ThreadingHTTPServer:
+def serve(bus: Bus, port: int, origins: list[str], control: Callable[[str], bool], bridge=None) -> ThreadingHTTPServer:
+    """`bridge` (opcional): atiende POST /claim y POST /reply de la página de KYRO (ver bridge.py)."""
     allowed = set(origins)
 
     class Handler(BaseHTTPRequestHandler):
@@ -92,6 +94,10 @@ def serve(bus: Bus, port: int, origins: list[str], control: Callable[[str], bool
             self.send_header("Cache-Control", "no-cache")
             self.end_headers()
             version, state = bus.snapshot()
+            page = self.headers.get("Origin") in allowed  # una página de KYRO (no curl ni otro programa)
+            if page:
+                with bus._cond:  # noqa: SLF001
+                    bus.clients += 1
             try:
                 self.wfile.write(f"data: {json.dumps(state)}\n\n".encode())
                 self.wfile.flush()
@@ -105,19 +111,30 @@ def serve(bus: Bus, port: int, origins: list[str], control: Callable[[str], bool
                     self.wfile.flush()
             except (BrokenPipeError, ConnectionResetError):
                 return
+            finally:
+                if page:
+                    with bus._cond:  # noqa: SLF001
+                        bus.clients -= 1
 
         def do_POST(self):
             if not self._origin_ok():
                 return self._json(403, {"error": "origen no permitido"})
-            if self.path != "/control":
-                return self._json(404, {"error": "no existe"})
             try:
-                length = min(int(self.headers.get("Content-Length") or 0), 2000)
-                action = json.loads(self.rfile.read(length) or b"{}").get("action", "")
+                length = min(int(self.headers.get("Content-Length") or 0), 4000)
+                body = json.loads(self.rfile.read(length) or b"{}")
+                if not isinstance(body, dict):
+                    raise ValueError
             except (ValueError, AttributeError):
                 return self._json(400, {"error": "petición no válida"})
-            ok = control(str(action))
-            return self._json(200 if ok else 400, {"ok": ok})
+            if self.path == "/control":
+                ok = control(str(body.get("action", "")))
+            elif self.path == "/claim" and bridge is not None:
+                ok = bridge.claim(str(body.get("id", "")))
+            elif self.path == "/reply" and bridge is not None:
+                ok = bridge.reply(str(body.get("id", "")), body)
+            else:
+                return self._json(404, {"error": "no existe"})
+            return self._json(200 if ok else 409, {"ok": ok})
 
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.daemon_threads = True

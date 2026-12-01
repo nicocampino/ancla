@@ -19,7 +19,9 @@ const ctx = { lastId: null };
 const messages = [];
 
 // Idioma en que responde el asistente: inglés salvo que pidas español.
-export const replyLang = () => (state.settings.replyLang === 'es' ? 'es' : 'en');
+// Mientras atiende una orden del motor de voz del Mac, se responde en el idioma que use el motor.
+let langOverride = null;
+export const replyLang = () => langOverride || (state.settings.replyLang === 'es' ? 'es' : 'en');
 const t = (es, en) => (replyLang() === 'en' ? en : es);
 
 // Avisos para el modo manos libres y la interfaz: 'speaking', 'message', 'thinking', 'blocked', 'sleep'.
@@ -317,7 +319,50 @@ function add(who, text, actions, extra = {}) {
 
 function reply(text, actions, extra) {
   add('bot', text, actions, extra);
+  // Orden que llegó del motor de voz del Mac: la respuesta la dice él, no el navegador.
+  if (capture) { capture({ text, ask: extra?.ask || null }); return; }
   speak(text);
+}
+
+// ---------- Órdenes del motor de voz del Mac (voice/kyro_voice) ----------
+// El motor oye «Hey KYRO, recuérdame…» y pasa la frase a esta página, que tiene tus tareas y tu Google.
+// Se ejecuta con las mismas reglas que el asistente (confirmación para borrar, deshacer) y se devuelve
+// el texto de la respuesta, más si se está preguntando algo («¿Lo borro?», «¿Cuál?»).
+let capture = null;
+
+export function runFromEngine(text, lang) {
+  return new Promise((resolve) => {
+    let finished = false;
+    let thinking = false;
+    const finish = (result) => {
+      if (finished) return;
+      finished = true;
+      capture = null;
+      langOverride = null;
+      voiceEvents.removeEventListener('thinking', onThinking);
+      resolve(result);
+    };
+    const onThinking = (e) => { thinking = e.detail; };
+    voiceEvents.addEventListener('thinking', onThinking);
+    langOverride = lang === 'es' ? 'es' : 'en';
+    capture = finish;
+    try {
+      handle(text, undefined, { source: 'handsfree' });
+    } catch (error) {
+      console.error(error);
+      finish({ text: t('Algo falló en la app.', 'Something went wrong in the app.'), ask: null });
+      return;
+    }
+    // Acciones sin respuesta hablada (empezar un enfoque, «estoy bloqueado») o que tardan (correo, OpenJarvis).
+    const started = Date.now();
+    const check = () => {
+      if (finished) return;
+      if (thinking && Date.now() - started < 20000) { setTimeout(check, 300); return; }
+      if (Date.now() - started > 1500) finish({ text: t('Hecho. Míralo en la app.', 'Done. Have a look at the app.'), ask: null });
+      else setTimeout(check, 300);
+    };
+    setTimeout(check, 300);
+  });
 }
 
 // Traduce al inglés lo que has dicho, sin esperar: la respuesta no depende de la traducción.
@@ -432,7 +477,8 @@ function perform(action, text, opts = {}) {
       if (!active('gmail')) return reply(t('Gmail no está conectado. Puedes conectarlo en Más → Google.', "Gmail isn't connected. You can connect it in Más → Google."), [{ label: 'Abrir Google', fn: () => { closeAssistant(); location.hash = '#/google'; } }]);
       if (!tokenValid()) return reply(t('Tengo que renovar el acceso a Google. Toca reconectar y vuelve a preguntarme.', 'I need to renew access to Google. Tap reconnect and ask me again.'), [{ label: 'Reconectar', fn: reconnect }]);
       add('bot', t('Mirando tu correo…', 'Checking your email…'));
-      fetchMail().then((list) => {
+      emit('thinking', true); // la respuesta llega cuando conteste Gmail
+      fetchMail().finally(() => emit('thinking', false)).then((list) => {
         if (!list.length) return reply(t('No tienes correos importantes sin leer. 🙌', 'No unread important emails. 🙌'));
         const top = list.slice(0, 3).map((m) => `${m.from}: ${m.subject}`).join('; ');
         return reply(t(`Tienes ${list.length === 1 ? 'un correo importante' : `${list.length} correos importantes`} sin leer. ${top}.`,
@@ -442,7 +488,8 @@ function perform(action, text, opts = {}) {
     case 'sync':
       if (!linked()) return reply(t('Google no está conectado. Puedes conectarlo en Más → Google.', "Google isn't connected. You can connect it in Más → Google."));
       if (!tokenValid()) return reply(t('Tengo que renovar el acceso a Google.', 'I need to renew access to Google.'), [{ label: 'Reconectar', fn: reconnect }]);
-      syncAll().then(() => reply(t('Listo, todo sincronizado con Google.', 'Done, everything is synced with Google.')));
+      emit('thinking', true);
+      syncAll().finally(() => emit('thinking', false)).then(() => reply(t('Listo, todo sincronizado con Google.', 'Done, everything is synced with Google.')));
       return undefined;
     case 'help':
       if (panel) panel.examples.open = true;

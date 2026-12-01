@@ -41,6 +41,14 @@ Al iniciar sesión, automáticamente: `bash scripts/kyro-autostart.sh install` (
 - **Idioma:** «respóndeme en español» / «háblame en inglés» y «deja de traducir» se guardan en `~/.openjarvis/kyro-voice-state.json` y se mantienen al reiniciar.
 - **Memoria automática de OpenJarvis, apagada:** con `qwen3.5:2b` guardó 12 «hechos» inútiles en 5 intercambios (frases de la conversación y del propio KYRO) que luego iban en cada respuesta. Se puede volver a probar con un modelo mayor.
 
+## Agenda por voz (fase 4)
+
+Tus tareas, avisos y la conexión con Google viven en la app web de KYRO. Por eso, cuando el motor oye una petición de agenda («recuérdame…», «¿qué tengo mañana?», «mueve…», «borra…», «avísame…», «¿tengo correos importantes?», «lo siguiente»…), se la pasa a la **página de KYRO abierta en Chrome en este Mac** (con **Usar el motor de voz del Mac** activado). La página la ejecuta con las reglas del asistente de KYRO (las mismas de la app: borrar pide confirmación, lo que no lleva «recuérdame/apunta/tengo» pregunta antes de apuntar, y todo se puede deshacer en la app) y devuelve la respuesta, que el motor dice en voz alta. Si la app pregunta algo, tu siguiente frase («sí», «no», «el segundo») le llega a ella.
+
+- Solo actúa la primera pestaña que reclama cada orden (`bridge.py`: `/claim` y `/reply`).
+- Sin ninguna página de KYRO conectada, el motor lo dice («abre KYRO en Chrome…») en vez de fingir.
+- Lo que la app sincroniza con Google Calendar o lee de Gmail sigue igual: usa la conexión con Google de la app.
+
 ## Ajustes (`~/.openjarvis/kyro-voice.toml`, opcional)
 
 ```toml
@@ -57,6 +65,8 @@ attentive_seconds = 30
 - El modelo `qwen3.5:2b` conversa en inglés, pero **se inventa datos** cuando le pides curiosidades, y tiende a decir que «lo ha apuntado». Por eso las peticiones de agenda, avisos, correo o calendario tienen una respuesta fija («todavía no puedo verla desde aquí») hasta conectarlas en la fase 4.
 - Con lo que recuerda, el mismo modelo es irregular: a veces lo usa bien («trabajas en el sector inmobiliario»), a veces dice que no lo sabe y a veces adorna (añadió «arquitecto» y «en España»). Guardar, olvidar y «¿qué sabes de mí?» son exactos; usarlo en la conversación depende del modelo.
 - Con la identidad de KYRO, la primera palabra tarda unos 2–4 s desde que OpenJarvis recibe la frase (antes 0,8–1,6 s), medido con el motor de voz usando la misma GPU a la vez.
+- Se probó `qwen3:4b` (2,5 GB) como cerebro: con 8 GB de memoria tardaba 120 s en cargar y 76–92 s por respuesta (el Mac usaba el disco como memoria), y además soltaba su razonamiento en vez de contestar. Se mantiene `qwen3.5:2b`. OpenJarvis usa ahora un contexto de 4096 tokens (`JARVIS_NUM_CTX`) en vez de 16384: ahorra unos 2 GB. Para quitar el modelo descargado: `ollama rm qwen3:4b`.
+- Whisper recibe pistas de vocabulario (`HINTS` en `stt.py`): solo verbos sueltos. Con frases («qué tengo») se las saltaba en la transcripción.
 - La traducción al inglés de lo que dices la hace el mismo modelo: correcta en frases simples, floja con modismos («pasado mañana», «estoy hasta arriba»). Se marca «aprox.».
 - Con altavoces, el eco de su voz se filtra (solo cortan «para» u «Oye KYRO» mientras habla). Con auriculares va mejor.
 - Solo escucha con la sesión del Mac abierta; con la tapa cerrada o el Mac dormido, no.

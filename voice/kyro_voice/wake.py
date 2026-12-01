@@ -45,6 +45,14 @@ def find_wake(text: str, strict: bool = False) -> Wake:
     return Wake(True, rest)
 
 
+ENCLITIC = re.compile(r"\b(recuerda|avisa|apunta|anota|agenda|dime|borra|mueve|pon|marca|quita|cambia)\s+(me|lo|la|le|melo|mela)\b", re.IGNORECASE)
+
+
+def rejoin(text: str) -> str:
+    """Whisper a veces separa «recuérdame» en «recuerda me»: se vuelve a juntar (sin tilde; las reglas no la necesitan)."""
+    return ENCLITIC.sub(lambda m: m.group(1) + m.group(2), str(text or ""))
+
+
 def _norm(text: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[¿¡?!.,;:]", " ", plain(text))).strip()
 
@@ -105,7 +113,7 @@ def memory_command(text: str) -> dict | None:
 AGENDA = re.compile(
     r"^(?:y )?(?:recuerdame|recordarme|recuerda(?:me)?|que no se me olvide|apunta(?:me)?|anota(?:me)?|agenda(?:me)?|avisame|ponme|"
     r"pon (?:un|una)|mueve|cambia (?:la|el)|pospon|aplaza|borra|elimina|cancela (?:la|el)|marca|ya (?:he|me|tome)|tengo que|"
-    r"que tengo|que hay (?:hoy|manana)|cuando (?:es|tengo)|a que hora (?:es|tengo))\b"
+    r"que tengo|que hay (?:hoy|manana)|cuando (?:es|tengo)|a que hora (?:es|tengo)|que es lo siguiente|lo siguiente|que me toca|que sigue|deshaz|deshacer)\b"
     r"|\b(?:recordatorios?|avisos?|alarmas?|agenda|calendario|correos?|emails?|mails?|gmail|tareas?|citas?|reunion(?:es)?|pendientes?)\b"
 )
 

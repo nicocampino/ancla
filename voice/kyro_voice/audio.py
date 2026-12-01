@@ -35,7 +35,7 @@ class Endpointer:
     """
 
     def __init__(self, rate: int = RATE, frame: int = FRAME, start_frames: int = 3, end_ms: int = 700,
-                 preroll_ms: int = 400, max_seconds: float = 15.0, min_seconds: float = 0.35,
+                 preroll_ms: int = 400, max_seconds: float = 15.0, min_seconds: float = 0.2,
                  factor: float = 3.0, floor_min: float = 0.004, clock: Callable[[], float] = time.monotonic):
         self.rate, self.frame = rate, frame
         self.frame_s = frame / rate

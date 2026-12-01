@@ -19,6 +19,7 @@ from .audio import Endpointer, MicSource, file_blocks
 from .brain import Brain
 from .config import CONFIG_PATH, load_config
 from .engine import Engine
+from .bridge import Bridge
 from .events import Bus, serve
 from .memory import Memory
 from .speaker import Speaker, voices
@@ -35,6 +36,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", type=Path, default=CONFIG_PATH)
     parser.add_argument("--verbose", action="store_true", help="explica qué hace con cada frase")
     parser.add_argument("--keep", action="store_true", help="con --file: sigue en marcha al terminar (para probar la interfaz)")
+    parser.add_argument("--wait-page", action="store_true", help="con --file: espera a que se conecte una página de KYRO")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
@@ -73,11 +75,13 @@ def main(argv: list[str] | None = None) -> int:
     brain = Brain(cfg.openjarvis_url, cfg.key_file, cfg.model)
     engine = Engine(stt, brain, speaker, bus, reply_lang=cfg.reply_language, translate=cfg.translate,
                     attentive_seconds=cfg.attentive_seconds, memory=Memory(Path(cfg.memory_file).expanduser()),
-                    on_settings=save_settings)
+                    on_settings=save_settings, bridge=None)
+    bridge = Bridge(bus)
+    engine.bridge = bridge
     speaker.on_change = engine.on_speaking
 
     try:
-        serve(bus, cfg.events_port, cfg.allowed_origins, engine.control)
+        serve(bus, cfg.events_port, cfg.allowed_origins, engine.control, bridge)
         log.info("Estado para la interfaz en http://127.0.0.1:%s/events", cfg.events_port)
     except OSError as exc:
         log.error("No puedo abrir el puerto %s (%s). ¿Ya hay otro motor de voz en marcha?", cfg.events_port, exc)
@@ -108,6 +112,11 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.file:
         bus.update(mic="file")
+        if args.wait_page:
+            log.info("Esperando a que se conecte una página de KYRO…")
+            while not bridge.available():
+                time.sleep(0.2)
+            time.sleep(1)
         # En tiempo real, como un micrófono: entre grabaciones se espera a que KYRO termine de contestar.
         for block in file_blocks(args.file):
             before = engine.received
