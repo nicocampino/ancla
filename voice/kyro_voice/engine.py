@@ -24,7 +24,7 @@ from .audio import Utterance
 from .brain import clean, split_sentences
 from .events import Bus, now_ms
 from .wake import _norm as normalize
-from .wake import control_command, find_wake, interrupts, is_agenda_request, memory_command, rejoin
+from .wake import control_command, find_wake, interrupts, is_agenda_request, memory_command, rejoin, research_command
 
 log = logging.getLogger("kyro.engine")
 
@@ -50,6 +50,8 @@ TEXTS = {
     "app_timeout": {"en": "The KYRO app didn't answer in time. Check that it's open in Chrome.",
                     "es": "La app de KYRO no ha contestado a tiempo. Mira que esté abierta en Chrome."},
     "done": {"en": "Done.", "es": "Hecho."},
+    "searching": {"en": "Let me look that up.", "es": "Lo busco."},
+    "no_results": {"en": "I couldn't find anything useful about that online.", "es": "No he encontrado nada útil sobre eso en internet."},
     "remembered": {"en": "Got it, I'll remember that.", "es": "Hecho, lo recordaré."},
     "already": {"en": "I already had that one.", "es": "Eso ya lo tenía."},
     "forgot": {"en": "Done, I've forgotten that.", "es": "Hecho, lo he olvidado."},
@@ -74,8 +76,9 @@ def recall_text(items: list[tuple[str, str]], lang: str) -> str:
 class Engine:
     def __init__(self, stt, brain, speaker, bus: Bus, *, reply_lang: str = "en", translate: bool = True,
                  attentive_seconds: float = 30.0, clock: Callable[[], float] = time.monotonic,
-                 memory=None, on_settings: Callable[[dict], None] = lambda settings: None, bridge=None):
+                 memory=None, on_settings: Callable[[dict], None] = lambda settings: None, bridge=None, search=None):
         self.stt, self.brain, self.speaker, self.bus = stt, brain, speaker, bus
+        self.search = search  # búsqueda en internet (research.py, con la herramienta de OpenJarvis)
         self.bridge = bridge  # la página de KYRO: agenda, avisos, Google (ver bridge.py)
         self.app_question_until = 0.0  # la app preguntó algo («¿lo borro?»): la siguiente frase es para ella
         self.memory = memory  # memoria de KYRO en OpenJarvis (personas/kyro/MEMORY.md)
@@ -231,6 +234,7 @@ class Engine:
         text = rejoin(text).strip()
         if not text:
             return self.attend()
+        self.bus.update(sources=None)  # las fuentes son de la búsqueda anterior
         control = control_command(text)
         if control:
             return self.run_control(control)
@@ -239,6 +243,9 @@ class Engine:
         remember = memory_command(text) if self.memory is not None else None
         if remember:
             return self.run_memory(remember, text)
+        query = research_command(text) if self.search is not None else None
+        if query:
+            return self.via_research(query, text)
         if is_agenda_request(text) and self.bridge is not None:
             if self.bridge.available():
                 return self.via_app(text)
@@ -303,6 +310,66 @@ class Engine:
                 if turn == self.turn and english:
                     self._publish(heard_en=english)
             except Exception as exc:  # la traducción es un extra: si falla, no pasa nada
+                log.info("Sin traducción: %s", exc)
+
+    def via_research(self, query: str, text: str) -> None:
+        """«Busca…»: avisa, busca con OpenJarvis y resume en voz solo lo encontrado, con sus fuentes."""
+        if self.responding:
+            self.speaker.stop()
+        self.turn += 1
+        turn = self.turn
+        log.info("Tú (buscar en internet): %s", query)
+        self.phase = "attentive"
+        self.cancelled = False
+        self.responding = True
+        self._publish(heard=text, heard_en=None, reply="", sources=None, turn=turn)
+        self.speaker.say(TEXTS["searching"][self.reply_lang])  # la búsqueda y el resumen tardan unos segundos
+        threading.Thread(target=self._research_worker, args=(query, text, turn), name="kyro-busqueda", daemon=True).start()
+
+    def _research_worker(self, query: str, text: str, turn: int) -> None:
+        started = time.monotonic()
+        stale = lambda: self.cancelled or turn != self.turn  # noqa: E731
+        full = ""
+        try:
+            results, found = self.search(query)
+            log.info("Búsqueda (%.1f s): %d fuentes %s", time.monotonic() - started, len(found), [s["site"] for s in found])
+            if stale():
+                return
+            if not results:
+                full = TEXTS["no_results"][self.reply_lang]
+                self.speaker.say(full)
+            else:
+                self._publish(sources=found)
+                buffer = ""
+                for chunk in self.brain.research_stream(query, results, self.reply_lang, cancelled=stale):
+                    buffer += chunk
+                    full += chunk
+                    ready, buffer = split_sentences(buffer)
+                    for sentence in ready:
+                        if not stale():
+                            self.speaker.say(clean(sentence))
+                    if not stale():
+                        self._publish(reply=clean(full))
+                if not stale() and clean(buffer):
+                    self.speaker.say(clean(buffer))
+            log.info("KYRO (búsqueda, %.1f s): %s", time.monotonic() - started, clean(full))
+        except Exception as exc:
+            log.warning("La búsqueda falló: %s", exc)
+            full = TEXTS["no_results"][self.reply_lang]
+            if not stale():
+                self.speaker.say(full)
+        finally:
+            if turn == self.turn:
+                self.responding = False
+                self._publish(reply=clean(full))
+                if not self.speaker.busy() and self.phase != "paused":
+                    self.attend()
+        if self.translate and self.reply_lang == "en" and not stale():
+            try:
+                english = self.brain.translate(text)
+                if turn == self.turn and english:
+                    self._publish(heard_en=english)
+            except Exception as exc:
                 log.info("Sin traducción: %s", exc)
 
     def via_app(self, text: str) -> None:

@@ -22,6 +22,7 @@ from .engine import Engine
 from .bridge import Bridge
 from .events import Bus, serve
 from .memory import Memory
+from .research import WebSearch
 from .speaker import Speaker, voices
 from .stt import Transcriber
 
@@ -78,6 +79,7 @@ def main(argv: list[str] | None = None) -> int:
                     on_settings=save_settings, bridge=None)
     bridge = Bridge(bus)
     engine.bridge = bridge
+    engine.search = WebSearch()
     speaker.on_change = engine.on_speaking
 
     try:

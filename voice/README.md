@@ -49,6 +49,10 @@ Tus tareas, avisos y la conexión con Google viven en la app web de KYRO. Por es
 - Sin ninguna página de KYRO conectada, el motor lo dice («abre KYRO en Chrome…») en vez de fingir.
 - Lo que la app sincroniza con Google Calendar o lee de Gmail sigue igual: usa la conexión con Google de la app.
 
+## Búsqueda en internet por voz (fase 4)
+
+«Hey KYRO, **busca** cuánto mide la torre Eiffel», «**búscame en internet**…», «**investiga**…», «**averigua**…», «**mira en internet**…» o «¿qué dice internet de…?». KYRO dice «Let me look that up», busca con la herramienta `web_search` de OpenJarvis (`research.py`; por defecto el nivel gratuito de You.com y, si falla, DuckDuckGo: solo se envía el texto de la búsqueda) y el modelo resume **solo lo encontrado** en una a tres frases, diciendo de qué sitio sale; si los resultados no responden, lo dice. La burbuja enseña las fuentes. Medido: búsqueda en 0,7–1 s y respuesta completa en unos 7 s.
+
 ## Ajustes (`~/.openjarvis/kyro-voice.toml`, opcional)
 
 ```toml

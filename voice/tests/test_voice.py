@@ -331,6 +331,61 @@ class MemoryTest(unittest.TestCase):
         self.assertEqual(saved, [{"reply_language": "es", "translate": True}])
 
 
+class ResearchTest(unittest.TestCase):
+    def test_que_cuenta_como_buscar(self):
+        from kyro_voice.wake import research_command
+        self.assertEqual(research_command("busca cuánto mide la torre Eiffel"), "cuánto mide la torre Eiffel")
+        self.assertEqual(research_command("Búscame en internet información sobre los pulpos."), "los pulpos")
+        self.assertEqual(research_command("investiga sobre el precio de la vivienda en Madrid"), "el precio de la vivienda en Madrid")
+        self.assertEqual(research_command("mira en internet qué tiempo hace en Sevilla"), "qué tiempo hace en Sevilla")
+        self.assertEqual(research_command("¿qué dice internet de OpenJarvis?"), "OpenJarvis")
+        self.assertIsNone(research_command("mira a ver si llueve"))  # «mira» suelto no es buscar
+        self.assertIsNone(research_command("recuérdame buscar las llaves"))
+        self.assertIsNone(research_command("busca"))
+
+    def test_fuentes_del_formato_de_openjarvis(self):
+        from kyro_voice.research import sources
+        text = "### Torre Eiffel - Wikipedia\nSource: https://es.wikipedia.org/wiki/Torre_Eiffel\nSummary: 300 m\n\n### Otra\nSource: javascript:alert(1)\n"
+        self.assertEqual(sources(text), [{"title": "Torre Eiffel - Wikipedia", "url": "https://es.wikipedia.org/wiki/Torre_Eiffel", "site": "es.wikipedia.org"}])
+
+    def test_busca_avisa_resume_y_ensena_fuentes(self):
+        found = [{"title": "Torre Eiffel", "url": "https://es.wikipedia.org/wiki/Torre_Eiffel", "site": "es.wikipedia.org"}]
+        searched = []
+
+        def search(query):
+            searched.append(query)
+            return "### Torre Eiffel\nSource: https://es.wikipedia.org/wiki/Torre_Eiffel\nSummary: 300 metros", found
+
+        brain = FakeBrain("According to Wikipedia, the Eiffel Tower is 300 meters tall.")
+
+        def research_stream(question, results, lang, cancelled=None):
+            yield from (word + " " for word in brain.answer.split(" "))
+
+        brain.research_stream = research_stream
+        speaker, bus = FakeSpeaker(), Bus()
+        engine = Engine(FakeSTT({1: "busca cuánto mide la torre Eiffel"}), brain, speaker, bus, search=search)
+        engine.attend()
+        engine.process(utt(1))
+        for _ in range(200):
+            if not engine.responding:
+                break
+            time.sleep(0.01)
+        self.assertEqual(searched, ["cuánto mide la torre Eiffel"])
+        self.assertEqual(speaker.said, ["Let me look that up.", "According to Wikipedia, the Eiffel Tower is 300 meters tall."])
+        self.assertEqual(bus.state["sources"], found)
+
+    def test_sin_resultados_lo_dice(self):
+        speaker = FakeSpeaker()
+        engine = Engine(FakeSTT({1: "busca algo inexistente xyz"}), FakeBrain(), speaker, Bus(), search=lambda q: ("", []))
+        engine.attend()
+        engine.process(utt(1))
+        for _ in range(200):
+            if not engine.responding:
+                break
+            time.sleep(0.01)
+        self.assertEqual(speaker.said[-1], "I couldn't find anything useful about that online.")
+
+
 class FakeBridge:
     """Hace de página de KYRO: contesta con lo que le digamos."""
 

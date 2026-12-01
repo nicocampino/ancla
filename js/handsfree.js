@@ -302,6 +302,9 @@ function drawMac() {
   if (s.heard) lines.push(h('p', { class: 'dock-me', lang: 'es' }, s.heard));
   if (s.heard_en) lines.push(h('p', { class: 'dock-en', lang: 'en' }, `EN · ${s.heard_en} (aprox.)`));
   if (s.reply) lines.push(h('p', { class: 'dock-bot', lang: s.lang === 'es' ? 'es' : 'en' }, s.reply));
+  // Búsqueda en internet: de dónde sale la respuesta (solo el nombre del sitio).
+  const sites = (Array.isArray(s.sources) ? s.sources : []).map((x) => String(x?.site || '')).filter(Boolean);
+  if (sites.length) lines.push(h('p', { class: 'dock-src' }, `Fuentes: ${sites.join(' · ')}`));
   dock.lines.replaceChildren(...lines);
 }
 

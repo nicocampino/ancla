@@ -108,6 +108,30 @@ def memory_command(text: str) -> dict | None:
     return None
 
 
+# Búsqueda en internet: «busca…», «búscame…», «investiga…», «averigua…», «mira en internet…».
+# «mira» suelto no cuenta («mira a ver si…» es otra cosa).
+RESEARCH = re.compile(
+    r"^[\s¿¡,]*(?:busca(?:me)?|buscar|investiga|averigua|consulta|googlea|mira)"
+    r"(?:[\s,]+(?:en|por)\s+(?:internet|la web|google))?"
+    r"(?:[\s,]+(?:informacion|info|algo)\s+(?:sobre|de|acerca de))?"
+    r"(?:[\s,]+(?:sobre|acerca de))?[\s,:]+(.+)$"
+)
+SAYS_WEB = re.compile(r"^[\s¿¡,]*que dice (?:internet|google|la web) (?:de|sobre)\s+(.+)$")
+
+
+def research_command(text: str) -> str | None:
+    """La consulta a buscar en internet, o None si no se pide buscar."""
+    original = str(text or "")
+    flat = plain(original)
+    m = RESEARCH.match(flat) or SAYS_WEB.match(flat)
+    if not m:
+        return None
+    if flat.lstrip(" ¿¡,").startswith("mira") and not re.match(r"^[\s¿¡,]*mira[\s,]+(?:en|por)\s+(?:internet|la web|google)", flat):
+        return None
+    query = original[m.start(1):].strip(" .,;:!?¡¿")
+    return query if len(query) >= 3 else None
+
+
 # Peticiones sobre la agenda, avisos, correo o calendario. Hasta conectar las herramientas (fase 4),
 # KYRO responde con una frase fija y honesta: el modelo pequeño tiende a decir que ya lo ha hecho.
 AGENDA = re.compile(
