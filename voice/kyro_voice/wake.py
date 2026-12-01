@@ -1,0 +1,96 @@
+"""Palabra de activación («Hey KYRO» / «Oye KYRO») y órdenes de control de la conversación.
+
+Versión en Python de js/lib/wake.js (la de la app web), con las formas en que Whisper
+escribe «KYRO» («Kiro», «Kairo», «Quiro»…). Lógica pura: se prueba sin micrófono.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from dataclasses import dataclass
+
+
+def plain(text: str) -> str:
+    """Minúsculas y sin tildes, conservando la longitud (los índices valen para el texto original)."""
+    return "".join(unicodedata.normalize("NFD", c)[0] for c in str(text or "")).lower()
+
+
+# Las formas dudosas («Ciro», «Cairo») solo valen detrás de «oye/hey».
+NAME = r"(?:kyro|kiro|kairo|quiro|kyros|kiros|kairos|kyrou|kirou)"
+LOOSE = r"(?:ciro|cairo|giro|guiro|tiro|chiro)"
+CALL = r"(?:oye|hey|hei|ey|ei|eh|ok|okey|okay|hola|hello|hi|hoy e|oy|que hay|hay|ay)"
+WAKE_RE = re.compile(rf"(?:^|[\s,.¿¡])(?:{CALL}[\s,]+(?:{NAME}|{LOOSE})|{NAME})\b[\s,.:;!?]*")
+# En espera hace falta el «hey/oye»: «Kiro viene a cenar» habla de alguien, no llama a KYRO.
+# Excepción: una frase que es solo el nombre («KYRO.») sí es una llamada.
+WAKE_STRICT = re.compile(rf"(?:^|[\s,.¿¡]){CALL}[\s,]+(?:{NAME}|{LOOSE})\b[\s,.:;!?]*|^[\s¿¡]*{NAME}[\s,.:;!?]*$")
+
+
+@dataclass(frozen=True)
+class Wake:
+    found: bool
+    rest: str
+
+
+def find_wake(text: str, strict: bool = False) -> Wake:
+    """¿Lleva la palabra de activación? `rest` es lo dicho después («Oye KYRO, apunta pan» → «apunta pan»).
+
+    `strict`: exige «hey/oye» delante (se usa en espera, para no despertar con nombres parecidos).
+    """
+    original = str(text or "")
+    match = (WAKE_STRICT if strict else WAKE_RE).search(plain(original))
+    if not match:
+        return Wake(False, original.strip())
+    rest = original[match.end():].lstrip(" ,.:;!?").strip()
+    return Wake(True, rest)
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"[¿¡?!.,;:]", " ", plain(text))).strip()
+
+
+STOP = re.compile(r"^(?:para|paralo|stop|calla|callate|silencio|basta|espera|corta|ya esta|vale ya|shh+)$")
+SLEEP = re.compile(r"^(?:duermete|a dormir|deja de escuchar|para de escuchar|no escuches|adios|hasta luego|hasta manana|stop listening|go to sleep|thats all|eso es todo)(?: kyro| kiro)?$")
+SAY_SPANISH = re.compile(r"\b(?:respondeme|contestame|hablame|habla|responde|contesta|dimelo)(?: siempre| ya)? en (?:espanol|castellano)\b")
+SAY_ENGLISH = re.compile(r"\b(?:respondeme|contestame|hablame|habla|responde|contesta|dimelo)(?: siempre| ya)? en ingles\b|\b(?:speak|answer|reply|talk)(?: to me)? in english\b")
+TRANSLATE_OFF = re.compile(r"\b(?:deja de traducir|no traduzcas|sin traducir|quita la traduccion)\b")
+TRANSLATE_ON = re.compile(r"\b(?:traduce(?:me)? (?:lo que digo|todo|al ingles)|vuelve a traducir|pon la traduccion)\b")
+
+
+def control_command(text: str) -> dict | None:
+    """Órdenes sobre la propia conversación (no sobre la agenda). None si no es ninguna."""
+    n = _norm(text)
+    if not n:
+        return None
+    if STOP.match(n):
+        return {"type": "stop"}
+    if SLEEP.match(n):
+        return {"type": "sleep"}
+    if SAY_SPANISH.search(n):
+        return {"type": "lang", "lang": "es"}
+    if SAY_ENGLISH.search(n):
+        return {"type": "lang", "lang": "en"}
+    if TRANSLATE_OFF.search(n):
+        return {"type": "translate", "on": False}
+    if TRANSLATE_ON.search(n):
+        return {"type": "translate", "on": True}
+    return None
+
+
+# Peticiones sobre la agenda, avisos, correo o calendario. Hasta conectar las herramientas (fase 4),
+# KYRO responde con una frase fija y honesta: el modelo pequeño tiende a decir que ya lo ha hecho.
+AGENDA = re.compile(
+    r"^(?:y )?(?:recuerdame|recordarme|recuerda(?:me)?|que no se me olvide|apunta(?:me)?|anota(?:me)?|agenda(?:me)?|avisame|ponme|"
+    r"pon (?:un|una)|mueve|cambia (?:la|el)|pospon|aplaza|borra|elimina|cancela (?:la|el)|marca|ya (?:he|me|tome)|tengo que|"
+    r"que tengo|que hay (?:hoy|manana)|cuando (?:es|tengo)|a que hora (?:es|tengo))\b"
+    r"|\b(?:recordatorios?|avisos?|alarmas?|agenda|calendario|correos?|emails?|mails?|gmail|tareas?|citas?|reunion(?:es)?|pendientes?)\b"
+)
+
+
+def is_agenda_request(text: str) -> bool:
+    return bool(AGENDA.search(_norm(text)))
+
+
+def interrupts(text: str) -> bool:
+    """Mientras KYRO habla solo cortan «para», «calla»… o «Hey KYRO»: lo demás puede ser su propia voz."""
+    return bool(re.match(r"^(?:para|stop|calla|callate|silencio|basta|espera|corta)\b", _norm(text))) or find_wake(text).found

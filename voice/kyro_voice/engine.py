@@ -1,0 +1,306 @@
+"""Máquina de estados de la conversación por voz.
+
+    ESPERA («Hey KYRO») → ATENTO → PENSANDO → HABLANDO → ATENTO (30 s) → ESPERA
+
+- En espera solo despierta con «Hey/Oye KYRO» (con el «hey/oye»: «Kiro viene a cenar» no cuenta).
+- «Hey KYRO» solo → «Yes, I'm here. What do you need?»; «Hey KYRO, …» → atiende directamente.
+- Atento: todo lo que dices es para KYRO, sin repetir la palabra.
+- Mientras habla (o justo después), solo cortan «para», «calla»… o «Hey KYRO»: lo demás suele ser su eco.
+- Las respuestas llegan de OpenJarvis en streaming y se dicen frase a frase.
+
+Las piezas (transcripción, cerebro, voz) se inyectan: las pruebas usan versiones falsas.
+"""
+
+from __future__ import annotations
+
+import logging
+import queue
+import re
+import threading
+import time
+from typing import Callable, Optional
+
+from .audio import Utterance
+from .brain import clean, split_sentences
+from .events import Bus, now_ms
+from .wake import _norm as normalize
+from .wake import control_command, find_wake, interrupts, is_agenda_request
+
+log = logging.getLogger("kyro.engine")
+
+ECHO_SECONDS = 0.6  # lo que empieza tan poco después de que KYRO calle suele ser su propia voz
+SHORT_SECONDS = 2.5  # una llamada («Oye, KYRO») dura menos que esto: se repasa siempre con el modelo preciso
+LONG_SECONDS = 8.0  # atento, lo que dura más que esto sin decir «KYRO» suele ser una conversación con otra persona
+# El modelo rápido a veces no escribe bien el nombre: si la frase empieza como una llamada, se repasa con el preciso.
+MAYBE_CALL = re.compile(r"^(?:oye|hey|hei|ey|ei|eh|hoy|oy|hola|ok|okay|okey)\b|k[iy]r|kair|quir|cair|ciro")
+
+GREETING = {"en": "Yes, I'm here. What do you need?", "es": "Sí, aquí estoy. ¿Qué necesitas?"}
+TEXTS = {
+    "sleep": {"en": "Okay. Say Hey KYRO whenever you need me.", "es": "Vale. Di «Oye KYRO» cuando me necesites."},
+    "lang_en": {"en": "Sure, I'll answer in English from now on.", "es": "Sure, I'll answer in English from now on."},
+    "lang_es": {"en": "Claro, a partir de ahora te respondo en español.", "es": "Claro, a partir de ahora te respondo en español."},
+    "tr_on": {"en": "Okay, I'll show what you say in English again.", "es": "Vale, vuelvo a traducir al inglés lo que dices."},
+    "tr_off": {"en": "Okay, I'll stop translating what you say.", "es": "Vale, dejo de traducir lo que dices."},
+    "offline": {"en": "I can't reach OpenJarvis right now. Start it on your Mac and try again.",
+                "es": "Ahora no llego a OpenJarvis. Arráncalo en tu Mac y vuelve a intentarlo."},
+    "agenda": {"en": "I can't see or change your agenda from here yet. Tell the assistant in the KYRO app and it'll take care of it.",
+               "es": "Desde aquí todavía no puedo ver ni cambiar tu agenda. Díselo al asistente de la app de KYRO y lo apunta."},
+}
+
+
+class Engine:
+    def __init__(self, stt, brain, speaker, bus: Bus, *, reply_lang: str = "en", translate: bool = True,
+                 attentive_seconds: float = 30.0, clock: Callable[[], float] = time.monotonic):
+        self.stt, self.brain, self.speaker, self.bus = stt, brain, speaker, bus
+        self.reply_lang, self.translate, self.attentive_seconds, self.clock = reply_lang, translate, attentive_seconds, clock
+        self.phase = "starting"
+        self.until = 0.0
+        self.responding = False
+        self.cancelled = False
+        self.turn = 0
+        self.endpointer = None  # lo pone quien arranca el micrófono (para subir el listón mientras habla)
+        self._inbox: "queue.Queue[Utterance]" = queue.Queue()
+        self._working = False
+        self.received = 0
+        threading.Thread(target=self._work, name="kyro-motor", daemon=True).start()
+
+    # ---------- estado ----------
+
+    def _publish(self, **extra) -> None:
+        phase = "speaking" if self.speaker.speaking else ("thinking" if self.responding and self.phase not in ("paused",) else self.phase)
+        self.bus.update(phase=phase, muted=self.speaker.muted, lang=self.reply_lang, translate=self.translate, updated=now_ms(), **extra)
+
+    def set_phase(self, phase: str, **extra) -> None:
+        self.phase = phase
+        self._publish(**extra)
+
+    def attend(self) -> None:
+        self.until = self.clock() + self.attentive_seconds
+        self.set_phase("attentive")
+
+    def ready(self) -> None:
+        """Modelos cargados: espera «Hey KYRO» (arranca con el Mac, así que no hay nadie hablándole todavía)."""
+        self.set_phase("standby")
+
+    def tick(self) -> None:
+        if self.phase == "attentive" and self.clock() > self.until and not self.busy():
+            self.set_phase("standby")
+
+    def busy(self) -> bool:
+        return self.responding or self.speaker.busy()
+
+    def idle(self) -> bool:
+        return self._inbox.empty() and not self._working and not self.busy()
+
+    def on_speaking(self, speaking: bool) -> None:
+        if self.endpointer is not None:
+            self.endpointer.boost = 1.8 if speaking else 1.0
+        if not speaking and not self.responding and self.phase not in ("paused", "standby"):
+            self.attend()
+        else:
+            self._publish()
+
+    # ---------- audio ----------
+
+    def submit(self, utterance: Utterance) -> None:
+        self.received += 1
+        self._inbox.put(utterance)
+
+    def _work(self) -> None:
+        while True:
+            utterance = self._inbox.get()
+            self._working = True
+            try:
+                self.process(utterance)
+            except Exception:  # pragma: no cover - que un fallo no pare la escucha
+                log.exception("Error atendiendo una frase")
+            finally:
+                self._working = False
+
+    def process(self, utt: Utterance) -> None:
+        if self.phase in ("paused", "starting", "error"):
+            log.debug("Frase ignorada: estado %s", self.phase)
+            return
+        if not self.stt.has_speech(utt.audio):
+            log.debug("Frase sin voz (ruido)")
+            return
+        # Eco solo mientras suena su voz (o justo después). Pensando todavía no habla: lo que digas es tuyo.
+        echo = self.speaker.busy() or utt.started < self.speaker.last_end + ECHO_SECONDS
+        log.debug("Frase de %.1f s en %s%s", len(utt.audio) / 16000, self.phase, " (posible eco)" if echo else "")
+        if echo:
+            text = self.stt.transcribe(utt.audio, quick=True)
+            if not text or not interrupts(text):
+                return  # su propia voz u otra cosa mientras habla
+            log.info("Interrupción: %s", text)
+            self.interrupt()
+            wake = find_wake(text)
+            if wake.found and wake.rest:
+                full = find_wake(self.stt.transcribe(utt.audio))
+                self.handle(full.rest if full.found and full.rest else wake.rest)
+            else:
+                self.attend()
+            return
+        if self.phase == "standby":
+            quick = self.stt.transcribe(utt.audio, quick=True)
+            log.debug("En espera, rápido oyó: %r", quick)
+            wake = find_wake(quick, strict=True)
+            if not wake.found:
+                # Repaso con el modelo preciso si empieza como una llamada o es corta (como «Oye, KYRO»).
+                short = len(utt.audio) / 16000 <= SHORT_SECONDS
+                if not short and not MAYBE_CALL.search(normalize(quick)):
+                    return  # no era para KYRO: ni se guarda ni se enseña
+                precise = self.stt.transcribe(utt.audio)
+                log.debug("En espera, preciso oyó: %r", precise)
+                wake = find_wake(precise, strict=True)
+                if not wake.found:
+                    return
+            else:
+                full = find_wake(self.stt.transcribe(utt.audio))
+                if full.found:
+                    wake = full
+            log.info("Despierta: %s", wake.rest or "(solo la palabra)")
+            if not wake.rest:
+                warm = getattr(self.brain, "warm", None)
+                if warm:  # carga el modelo mientras saluda: la primera respuesta llega antes
+                    threading.Thread(target=warm, name="kyro-calentar", daemon=True).start()
+                self.greet()
+            else:
+                self.handle(wake.rest)
+            return
+        # Atento: todo es para KYRO, salvo las frases muy largas sin su nombre (suelen ser conversación con otros).
+        began = time.monotonic()
+        text = self.stt.transcribe(utt.audio)
+        if not text:
+            return
+        log.info("Transcrito en %.2f s", time.monotonic() - began)
+        wake = find_wake(text)
+        if not wake.found and len(utt.audio) / 16000 > LONG_SECONDS:
+            log.debug("Frase larga sin «Hey KYRO»: no parece para KYRO (%r)", text)
+            return
+        if wake.found and not wake.rest:
+            self.greet()
+            return
+        self.handle(wake.rest if wake.found else text)
+
+    # ---------- acciones ----------
+
+    def say(self, text: str) -> None:
+        self._publish(reply=text)
+        self.speaker.say(text)
+        if not self.speaker.busy():
+            self.attend()
+
+    def greet(self) -> None:
+        self.until = self.clock() + self.attentive_seconds
+        self.phase = "attentive"
+        self.say(GREETING.get(self.reply_lang, GREETING["en"]))
+
+    def interrupt(self) -> None:
+        self.cancelled = True
+        self.speaker.stop()
+
+    def handle(self, text: str) -> None:
+        text = text.strip()
+        if not text:
+            return self.attend()
+        control = control_command(text)
+        if control:
+            return self.run_control(control)
+        if is_agenda_request(text):
+            log.info("Tú (agenda, aún sin conectar): %s", text)
+            self.phase = "attentive"
+            self._publish(heard=text, heard_en=None)
+            return self.say(TEXTS["agenda"][self.reply_lang])
+        if self.responding:  # hablas mientras piensa: la nueva frase sustituye a la anterior
+            self.speaker.stop()
+        self.turn += 1
+        turn = self.turn
+        log.info("Tú: %s", text)
+        self.phase = "attentive"
+        self.cancelled = False
+        self.responding = True
+        self._publish(heard=text, heard_en=None, reply="", turn=turn)
+        threading.Thread(target=self._respond, args=(text, turn), name="kyro-respuesta", daemon=True).start()
+
+    def _respond(self, text: str, turn: int) -> None:
+        buffer = ""
+        full = ""
+        started = time.monotonic()
+        first: float | None = None
+        stale = lambda: self.cancelled or turn != self.turn  # noqa: E731 — cortado, o ya hay otra pregunta
+        try:
+            for chunk in self.brain.reply_stream(text, self.reply_lang, cancelled=stale):
+                buffer += chunk
+                full += chunk
+                ready, buffer = split_sentences(buffer)
+                for sentence in ready:
+                    if not stale():
+                        first = first or time.monotonic() - started
+                        self.speaker.say(clean(sentence))
+                if not stale():
+                    self._publish(reply=clean(full))
+            if not stale() and clean(buffer):
+                first = first or time.monotonic() - started
+                self.speaker.say(clean(buffer))
+            log.info("KYRO (primera frase a los %.1f s, completa a los %.1f s): %s", first or 0, time.monotonic() - started, clean(full))
+        except Exception as exc:
+            log.warning("OpenJarvis falló: %s", exc)
+            full = TEXTS["offline"][self.reply_lang]
+            if not stale():
+                self.speaker.say(full)
+            self.bus.update(openjarvis=False)
+        finally:
+            if turn == self.turn:
+                self.responding = False
+                self._publish(reply=clean(full))
+                if not self.speaker.busy() and self.phase != "paused":
+                    self.attend()
+        if self.translate and self.reply_lang == "en" and not stale():
+            # Después de responder, para no retrasar la respuesta: el modelo atiende de una en una.
+            try:
+                english = self.brain.translate(text)
+                log.info("EN: %s", english)
+                if turn == self.turn and english:
+                    self._publish(heard_en=english)
+            except Exception as exc:  # la traducción es un extra: si falla, no pasa nada
+                log.info("Sin traducción: %s", exc)
+
+    def run_control(self, control: dict) -> None:
+        kind = control["type"]
+        if kind == "stop":
+            self.interrupt()
+            self.attend()
+        elif kind == "sleep":
+            self.interrupt()
+            self.speaker.say(TEXTS["sleep"][self.reply_lang])
+            self.set_phase("standby", reply=TEXTS["sleep"][self.reply_lang])
+        elif kind == "lang":
+            self.reply_lang = control["lang"]
+            self.brain.forget()  # el historial en el otro idioma confundiría al modelo
+            self.say(TEXTS["lang_en" if self.reply_lang == "en" else "lang_es"][self.reply_lang])
+        elif kind == "translate":
+            self.translate = control["on"]
+            self.say(TEXTS["tr_on" if self.translate else "tr_off"][self.reply_lang])
+
+    # ---------- control desde la interfaz ----------
+
+    def control(self, action: str) -> bool:
+        if action == "pause":
+            self.interrupt()
+            self.set_phase("paused")
+        elif action == "resume":
+            self.set_phase("standby")  # vuelve a esperar «Hey KYRO»; solo «listen» escucha sin la palabra
+        elif action == "listen":
+            self.interrupt()
+            self.attend()
+        elif action == "stop_speaking":
+            self.interrupt()
+            self.attend()
+        elif action in ("mute", "unmute"):
+            self.speaker.muted = action == "mute"
+            if self.speaker.muted:
+                self.speaker.stop()
+            self._publish()
+        else:
+            return False
+        return True

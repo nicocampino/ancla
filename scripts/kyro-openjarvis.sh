@@ -67,7 +67,8 @@ if ! ollama list | awk 'NR > 1 { print $1 }' | grep -qx "$MODEL"; then
   ollama pull "$MODEL"
 fi
 
-if command -v pbcopy >/dev/null; then
+# Al arrancar con el Mac (scripts/kyro-autostart.sh) no se toca el portapapeles.
+if command -v pbcopy >/dev/null && [[ -z "${KYRO_NO_CLIPBOARD:-}" ]]; then
   pbcopy < "$KEYFILE"
   echo "La clave para KYRO está en el portapapeles."
 fi

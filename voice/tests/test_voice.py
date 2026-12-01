@@ -1,0 +1,269 @@
+"""Pruebas del motor de voz sin micrófono, sin modelos y sin OpenJarvis.
+
+    ~/.openjarvis/.venv/bin/python -m unittest discover -s voice/tests -t voice
+"""
+
+import threading
+import time
+import unittest
+
+import numpy as np
+
+from kyro_voice.audio import FRAME, RATE, Endpointer, Utterance
+from kyro_voice.brain import clean, looks_like_translation, split_sentences
+from kyro_voice.engine import GREETING, Engine
+from kyro_voice.events import Bus
+from kyro_voice.wake import control_command, find_wake, interrupts, is_agenda_request
+
+
+class WakeTest(unittest.TestCase):
+    def test_formas_de_kyro(self):
+        self.assertEqual(find_wake("Oye, Kiro, ¿qué tengo mañana?").rest, "¿qué tengo mañana?")
+        self.assertEqual(find_wake("Hey Kyro").rest, "")
+        self.assertTrue(find_wake("Hey Kyro").found)
+        self.assertEqual(find_wake("Hoy e Kiro, recuerda me pagar la luz").rest, "recuerda me pagar la luz")
+        self.assertEqual(find_wake("Oye, Ciro, mueve el dentista").rest, "mueve el dentista")
+        self.assertTrue(find_wake("Kairo, apunta pan").found)
+
+    def test_en_espera_hace_falta_el_oye(self):
+        self.assertFalse(find_wake("Kiro viene a cenar el sábado", strict=True).found)
+        self.assertFalse(find_wake("Ciro viene a cenar el sábado").found)
+        self.assertFalse(find_wake("el vuelo sale de El Cairo").found)
+        self.assertTrue(find_wake("bueno, oye Kyro, ¿qué hora es?", strict=True).found)
+
+    def test_ordenes_de_control(self):
+        self.assertEqual(control_command("¡Para!"), {"type": "stop"})
+        self.assertEqual(control_command("duérmete"), {"type": "sleep"})
+        self.assertEqual(control_command("respóndeme en español"), {"type": "lang", "lang": "es"})
+        self.assertEqual(control_command("answer in English"), {"type": "lang", "lang": "en"})
+        self.assertIsNone(control_command("para el viernes apunta el informe"))
+        self.assertTrue(is_agenda_request("recuérdame pagar la luz antes del viernes"))
+        self.assertTrue(is_agenda_request("¿Qué tengo mañana?"))
+        self.assertTrue(is_agenda_request("¿tengo algún correo importante?"))
+        self.assertTrue(is_agenda_request("mueve la reunión al lunes"))
+        self.assertFalse(is_agenda_request("estoy cansado, cuéntame algo"))
+        self.assertFalse(is_agenda_request("¿qué opinas de tomarme un café?"))
+        self.assertTrue(interrupts("para, para"))
+        self.assertTrue(interrupts("oye kyro"))
+        self.assertFalse(interrupts("tomorrow at ten"))
+
+
+class EndpointerTest(unittest.TestCase):
+    def blocks(self, seconds, amplitude, rng):
+        n = int(seconds * RATE / FRAME)
+        if amplitude == 0:
+            return [rng.normal(0, 0.001, FRAME).astype(np.float32) for _ in range(n)]
+        t = np.arange(FRAME) / RATE
+        return [(amplitude * np.sin(2 * np.pi * 220 * t) + rng.normal(0, 0.001, FRAME)).astype(np.float32) for _ in range(n)]
+
+    def run_signal(self, parts, **kw):
+        rng = np.random.default_rng(1)
+        ep = Endpointer(**kw)
+        found = []
+        for seconds, amp in parts:
+            for b in self.blocks(seconds, amp, rng):
+                u = ep.feed(b)
+                if u is not None:
+                    found.append(u)
+        return found, ep
+
+    def test_corta_una_frase_con_audio_previo(self):
+        found, _ = self.run_signal([(1.0, 0), (1.5, 0.2), (1.0, 0)])
+        self.assertEqual(len(found), 1)
+        seconds = len(found[0].audio) / RATE
+        self.assertGreater(seconds, 1.5)  # incluye el audio previo y el silencio del final
+        self.assertLess(seconds, 2.8)
+
+    def test_ignora_golpes_cortos_y_corta_las_largas(self):
+        found, _ = self.run_signal([(1.0, 0), (0.12, 0.3), (1.0, 0)])
+        self.assertEqual(found, [])
+        found, _ = self.run_signal([(0.5, 0), (5.0, 0.2), (1.0, 0)], max_seconds=2.0)
+        self.assertGreaterEqual(len(found), 2)
+
+    def test_mientras_habla_hace_falta_mas_voz(self):
+        rng = np.random.default_rng(2)
+        ep = Endpointer()
+        for b in self.blocks(1.0, 0, rng):
+            ep.feed(b)
+        ep.boost = 1000  # eco flojo: no cuenta
+        out = [ep.feed(b) for b in self.blocks(1.0, 0.01, rng) + self.blocks(1.0, 0, rng)]
+        self.assertTrue(all(u is None for u in out))
+
+
+class SentenceTest(unittest.TestCase):
+    def test_traduccion_que_no_es_traduccion(self):
+        self.assertTrue(looks_like_translation("cuéntame algo de los pulpos", "Tell me something about octopuses."))
+        self.assertFalse(looks_like_translation("hola", "Hey! I was just thinking about that weird thing you said about bills and life."))
+        self.assertFalse(looks_like_translation("hola", "Here is the translation: hello"))
+        self.assertFalse(looks_like_translation("hola", ""))
+
+    def test_frases_completas_y_cortas_juntas(self):
+        self.assertEqual(split_sentences("Sure. I can help you with that. And"), (["Sure. I can help you with that."], "And"))
+        self.assertEqual(split_sentences("No full stop yet"), ([], "No full stop yet"))
+        self.assertEqual(clean("<think>x</think> **Hello** there"), "Hello there")
+
+
+# ---------- Motor con piezas falsas ----------
+
+class FakeSTT:
+    """El «audio» es un número: el texto se busca en un diccionario."""
+
+    def __init__(self, quick, full=None):
+        self.quick_map, self.full_map = quick, full or quick
+        self.calls = []
+
+    def has_speech(self, audio):
+        return True
+
+    def transcribe(self, audio, quick=False, language="es"):
+        key = int(audio[0])
+        self.calls.append((key, quick))
+        return (self.quick_map if quick else self.full_map).get(key, "")
+
+
+class FakeBrain:
+    def __init__(self, answer="Sure thing. Tomorrow you have the dentist at ten."):
+        self.answer, self.asked, self.forgot = answer, [], 0
+
+    def reply_stream(self, text, lang="en", cancelled=lambda: False):
+        self.asked.append((text, lang))
+        for word in self.answer.split(" "):
+            yield word + " "
+
+    def translate(self, text):
+        return f"EN:{text}"
+
+    def forget(self):
+        self.forgot += 1
+
+
+class FakeSpeaker:
+    def __init__(self):
+        self.said, self.stopped, self.muted, self.last_end, self._busy = [], 0, False, 0.0, False
+        self.on_change = lambda s: None
+
+    @property
+    def speaking(self):
+        return self._busy
+
+    def busy(self):
+        return self._busy
+
+    def say(self, text):
+        if not self.muted:
+            self.said.append(text)
+
+    def stop(self):
+        self.stopped += 1
+        self._busy = False
+
+
+def utt(key, started=None):
+    return Utterance(np.full(160, key, dtype=np.float32), started if started is not None else time.monotonic() + 10, 0)
+
+
+class EngineTest(unittest.TestCase):
+    def make(self, quick, full=None, **kw):
+        self.clock = [100.0]
+        stt, brain, speaker, bus = FakeSTT(quick, full), FakeBrain(), FakeSpeaker(), Bus()
+        engine = Engine(stt, brain, speaker, bus, clock=lambda: self.clock[0], **kw)
+        engine.ready()
+        self.assertEqual(engine.phase, "standby")  # arranca esperando «Hey KYRO»
+        engine.attend()
+        return engine, stt, brain, speaker, bus
+
+    def wait(self, engine):
+        for _ in range(200):
+            if not engine.responding and not engine._working and engine._inbox.empty():
+                return
+            time.sleep(0.01)
+
+    def test_espera_ignora_lo_que_no_es_para_kyro(self):
+        engine, stt, brain, speaker, bus = self.make({1: "Kiro viene a cenar el sábado", 2: "qué calor hace"})
+        engine.set_phase("standby")
+        engine.process(utt(1))
+        engine.process(utt(2))
+        self.assertEqual(brain.asked, [])
+        self.assertEqual(engine.phase, "standby")
+        self.assertNotIn("Kiro viene", str(bus.state))
+
+    def test_hey_kyro_solo_saluda_y_escucha(self):
+        engine, _, brain, speaker, _ = self.make({1: "Oye, Kiro."})
+        engine.set_phase("standby")
+        engine.process(utt(1))
+        self.assertEqual(speaker.said, [GREETING["en"]])
+        self.assertEqual(engine.phase, "attentive")
+        self.assertEqual(brain.asked, [])
+
+    def test_hey_kyro_con_orden_responde_en_ingles(self):
+        engine, stt, brain, speaker, bus = self.make({1: "Hoy quiero, cuéntame algo"}, {1: "Oye Kiro, cuéntame algo curioso"})
+        engine.set_phase("standby")
+        engine.process(utt(1))  # el rápido falla; parece una llamada y el preciso la entiende
+        self.wait(engine)
+        self.assertEqual(brain.asked, [("cuéntame algo curioso", "en")])
+        self.assertEqual(speaker.said, ["Sure thing. Tomorrow you have the dentist at ten."])  # «Sure thing.» es corta: va con la siguiente
+        self.assertEqual(bus.state["heard_en"], "EN:cuéntame algo curioso")
+
+    def test_agenda_aun_no_conectada_respuesta_honesta(self):
+        engine, _, brain, speaker, _ = self.make({1: "recuérdame pagar la luz antes del viernes"})
+        engine.process(utt(1))
+        self.assertEqual(brain.asked, [])  # el modelo no llega a decir que lo ha apuntado
+        self.assertIn("can't see or change your agenda", speaker.said[-1])
+
+    def test_atento_no_hace_falta_la_palabra_y_luego_vuelve_a_esperar(self):
+        engine, _, brain, _, _ = self.make({1: "y pasado mañana"})
+        engine.process(utt(1))
+        self.wait(engine)
+        self.assertEqual(brain.asked[0][0], "y pasado mañana")
+        self.assertEqual(engine.phase, "attentive")
+        self.clock[0] += 31
+        engine.tick()
+        self.assertEqual(engine.phase, "standby")
+
+    def test_mientras_habla_solo_corta_para(self):
+        engine, _, brain, speaker, _ = self.make({1: "tomorrow you have", 2: "para"})
+        speaker._busy = True
+        engine.process(utt(1))  # su propio eco
+        self.assertEqual((speaker.stopped, brain.asked), (0, []))
+        engine.process(utt(2))
+        self.assertEqual(speaker.stopped, 1)
+        self.assertEqual(engine.phase, "attentive")
+
+    def test_eco_justo_despues_de_hablar(self):
+        engine, _, brain, speaker, _ = self.make({1: "dentist at ten"})
+        speaker.last_end = time.monotonic()
+        engine.process(utt(1, started=time.monotonic() - 0.2))
+        self.assertEqual(brain.asked, [])
+
+    def test_ordenes_de_conversacion(self):
+        engine, _, brain, speaker, _ = self.make({1: "respóndeme en español", 2: "duérmete"})
+        engine.process(utt(1))
+        self.assertEqual(engine.reply_lang, "es")
+        self.assertEqual(brain.forgot, 1)
+        engine.process(utt(2))
+        self.assertEqual(engine.phase, "standby")
+        self.assertIn("Oye KYRO", speaker.said[-1])
+
+    def test_conversacion_larga_de_fondo_atento(self):
+        engine, _, brain, speaker, _ = self.make({1: "y entonces le dije que el sábado no podía porque tenía cosas"})
+        long = Utterance(np.full(16000 * 10, 1, dtype=np.float32), time.monotonic() + 10, 0)
+        engine.process(long)
+        self.assertEqual((brain.asked, speaker.said), ([], []))
+
+    def test_control_desde_la_interfaz(self):
+        engine, _, _, speaker, _ = self.make({})
+        self.assertTrue(engine.control("pause"))
+        self.assertEqual(engine.phase, "paused")
+        engine.process(utt(1))
+        self.assertEqual(engine.phase, "paused")
+        self.assertTrue(engine.control("resume"))
+        self.assertEqual(engine.phase, "standby")  # reanudar no escucha todo: espera «Hey KYRO»
+        self.assertTrue(engine.control("listen"))
+        self.assertEqual(engine.phase, "attentive")
+        self.assertTrue(engine.control("mute"))
+        self.assertTrue(speaker.muted)
+        self.assertFalse(engine.control("rm -rf"))
+
+
+if __name__ == "__main__":
+    unittest.main()

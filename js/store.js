@@ -15,6 +15,7 @@ const defaults = () => ({
     sound: true, voiceReplies: true, defaultAlerts: [60, 10], welcomed: false, greet: true, greetAloud: true, name: '',
     // Manos libres: escuchar al abrir, despertar con «Oye KYRO», responder en inglés y traducir lo que dices.
     handsfree: true, wake: true, replyLang: 'en', translate: true, enVoice: '',
+    voiceEngine: false, // el motor de voz del Mac (voice/): se activa en Más → Asistente de voz
   },
 });
 

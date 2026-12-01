@@ -88,7 +88,7 @@ function micNote(code) {
 }
 
 function ensureListening() {
-  if (!hf.want || hf.rec || document.hidden || dialogOpen()) return;
+  if (!hf.want || hf.rec || document.hidden || dialogOpen() || mac.on) return;
   if (IOS && voiceBusy()) return; // en iPhone no se escucha mientras habla: el audio se estropea
   startRec();
 }
@@ -206,6 +206,91 @@ document.addEventListener('visibilitychange', () => {
   else { attentive(); ensureListening(); }
 });
 
+// ---------- Motor de voz del Mac (voice/kyro_voice, sobre OpenJarvis) ----------
+// Si está en marcha en este ordenador y lo activas en ajustes, la burbuja enseña su estado
+// y el navegador no escucha por su cuenta (serían dos micrófonos contestando a la vez).
+const MAC_URL = 'http://127.0.0.1:47815';
+const mac = { on: false, state: {}, source: null, retry: null };
+const macWanted = () => state.settings.voiceEngine === true && !IOS && 'EventSource' in window;
+
+function connectMac() {
+  if (mac.source || !macWanted()) return;
+  let source;
+  try { source = new EventSource(`${MAC_URL}/events`); } catch { return; }
+  mac.source = source;
+  source.onmessage = (e) => {
+    try { mac.state = JSON.parse(e.data); } catch { return; }
+    if (!mac.on) { mac.on = true; hf.want = false; abortRec(); mountDock(); }
+    draw();
+  };
+  source.onerror = () => {
+    source.close();
+    mac.source = null;
+    const was = mac.on;
+    mac.on = false;
+    mac.state = {};
+    if (was) startHandsfree(); // el motor se paró: vuelve el modo del navegador
+    else draw();
+    clearTimeout(mac.retry);
+    if (macWanted()) mac.retry = setTimeout(connectMac, 20000);
+  };
+}
+
+function disconnectMac() {
+  clearTimeout(mac.retry);
+  mac.source?.close();
+  mac.source = null;
+  mac.on = false;
+  mac.state = {};
+}
+
+async function macControl(action) {
+  try {
+    await fetch(`${MAC_URL}/control`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) });
+  } catch { /* el motor no está */ }
+}
+
+const MAC_LABELS = {
+  starting: 'Motor de voz del Mac: cargando…',
+  standby: 'Di «Hey KYRO» · motor del Mac',
+  attentive: 'Te escucho… · motor del Mac',
+  thinking: 'Pensando con OpenJarvis…',
+  speaking: 'Hablando · di «para» o toca para cortar',
+  paused: 'Motor del Mac en pausa · toca para escuchar',
+  error: 'El motor de voz del Mac tiene un problema',
+};
+const MAC_PHASE = { starting: 'tap', standby: 'standby', attentive: 'attentive', thinking: 'thinking', speaking: 'speaking', paused: 'off', error: 'tap' };
+
+function drawMac() {
+  const s = mac.state;
+  dock.root.dataset.phase = MAC_PHASE[s.phase] || 'off';
+  dock.root.dataset.mic = s.mic === 'on' ? 'on' : 'off';
+  dock.root.dataset.engine = 'mac';
+  // Actividad de voz: el centro de la burbuja crece con el volumen del micrófono.
+  dock.root.style.setProperty('--level', String(Math.min(1, (s.level || 0) * 4).toFixed(2)));
+  let status = MAC_LABELS[s.phase] || 'Motor de voz del Mac';
+  if (s.mic === 'waiting' || (s.mic === 'off' && s.phase !== 'starting')) status = 'Motor del Mac: esperando el micrófono (acepta el permiso de macOS)';
+  else if (s.mic === 'silent') status = 'macOS no da el micrófono al motor de voz (Ajustes → Privacidad → Micrófono)';
+  else if (s.mic === 'error') status = 'El motor del Mac no pudo abrir el micrófono';
+  else if (s.openjarvis === false) status = 'Motor del Mac activo, pero OpenJarvis no responde';
+  dock.status.textContent = status;
+  dock.mic.textContent = s.mic === 'on' ? 'Micrófono del Mac abierto' : 'Micrófono del Mac cerrado';
+  dock.orb.setAttribute('aria-label', s.phase === 'speaking' ? 'Cortar a KYRO' : ['attentive', 'thinking'].includes(s.phase) ? 'Pausar la escucha' : 'Hablar con KYRO');
+  dock.orb.setAttribute('aria-pressed', String(['attentive', 'thinking'].includes(s.phase)));
+  dock.mute.textContent = s.muted ? '🔇' : '🔊';
+  dock.mute.setAttribute('aria-label', s.muted ? 'Activar la voz de KYRO' : 'Silenciar la voz de KYRO');
+  const lines = [];
+  if (s.heard) lines.push(h('p', { class: 'dock-me', lang: 'es' }, s.heard));
+  if (s.heard_en) lines.push(h('p', { class: 'dock-en', lang: 'en' }, `EN · ${s.heard_en} (aprox.)`));
+  if (s.reply) lines.push(h('p', { class: 'dock-bot', lang: s.lang === 'es' ? 'es' : 'en' }, s.reply));
+  dock.lines.replaceChildren(...lines);
+}
+
+function macOrbTap() {
+  const p = mac.state.phase;
+  macControl(p === 'speaking' ? 'stop_speaking' : ['attentive', 'thinking'].includes(p) ? 'pause' : 'listen');
+}
+
 // ---------- Burbuja (dock) ----------
 
 const LABELS = {
@@ -219,6 +304,8 @@ const LABELS = {
 
 function draw() {
   if (!dock) return;
+  if (mac.on) { drawMac(); return; }
+  delete dock.root.dataset.engine;
   const phase = speakingNow() ? 'speaking' : hf.thinking ? 'thinking' : hf.phase;
   dock.root.dataset.phase = phase;
   dock.root.dataset.mic = hf.rec ? 'on' : 'off';
@@ -247,6 +334,7 @@ function draw() {
 }
 
 function orbTap() {
+  if (mac.on) { macOrbTap(); return; }
   if (voiceBusy()) { stopSpeaking(); if (hf.want) { attentive(); ensureListening(); } else wake(true); return; }
   if (hf.want) { pause('off'); return; }
   wake(true);
@@ -285,6 +373,7 @@ function mountDock() {
     onclick: () => { if (voiceBlocked()) replayBlocked(); else openAssistant({ listen: false }); },
   }, status, mic, lines);
   const mute = button('🔊', () => {
+    if (mac.on) { macControl(mac.state.muted ? 'unmute' : 'mute'); return; }
     const on = !state.settings.voiceReplies;
     if (!on) stopSpeaking();
     commit((s) => { s.settings.voiceReplies = on; });
@@ -303,6 +392,8 @@ function unmountDock() {
 
 /** Al abrir la app: monta la burbuja y, si el navegador lo permite sin toque, empieza a escuchar. */
 export async function startHandsfree() {
+  if (macWanted()) connectMac(); else disconnectMac();
+  if (mac.on) { mountDock(); draw(); return; }
   if (!handsfreeOn()) { pause('off'); unmountDock(); return; }
   mountDock();
   if (hf.want) return;
@@ -321,7 +412,7 @@ export function micButton() {
 // ---------- Ajustes (Más → Asistente de voz) ----------
 
 export function handsfreeSettings(rerender) {
-  const set = (key) => (e) => { commit((s) => { s.settings[key] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; }); if (key === 'handsfree') startHandsfree(); };
+  const set = (key) => (e) => { commit((s) => { s.settings[key] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; }); if (key === 'handsfree' || key === 'voiceEngine') startHandsfree(); };
   const check = (key, label, def = true) => h('label', { class: 'next-step' },
     h('input', { type: 'checkbox', checked: def ? state.settings[key] !== false : !!state.settings[key], onchange: set(key) }), label);
 
@@ -362,8 +453,15 @@ export function handsfreeSettings(rerender) {
     : IOS ? 'En iPhone/iPad: escucha una frase por toque. Apple no deja a las webs escuchar sin tocar ni en segundo plano.'
       : 'En este navegador: escucha sin tocar mientras KYRO está abierta y a la vista.';
 
+  const macStatus = h('p', { class: 'hint' }, mac.on
+    ? `✅ Conectado al motor de voz del Mac. OpenJarvis: ${mac.state.openjarvis ? 'conectado' : 'no responde'}. Modelos: ${Object.values(mac.state.models || {}).join(', ') || '—'}.`
+    : 'Escucha con el micrófono del Mac aunque KYRO no esté abierta, se despierta con «Hey KYRO» y piensa con OpenJarvis. Arráncalo en el Mac con: bash ~/m1/scripts/kyro-voice.sh');
+
   return h('section', { class: 'block card' },
     h('h2', null, 'Manos libres (modo JARVIS)'),
+    !IOS && h('div', { class: 'block' },
+      check('voiceEngine', 'Usar el motor de voz del Mac (OpenJarvis)', false),
+      macStatus),
     h('p', null, here),
     check('handsfree', 'Escuchar al abrir la app, sin tocar el micrófono'),
     check('wake', 'Tras 30 s en silencio, esperar a «Oye KYRO» (si no, deja de escuchar)'),

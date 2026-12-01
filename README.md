@@ -95,6 +95,17 @@ El script solo escucha en `127.0.0.1:8000`, solo acepta peticiones de KYRO (CORS
 
 Instalación que se hizo en este Mac: Ollama 0.40.19 en `~/.local/lib/ollama` (sin tocar `/Applications`), OpenJarvis en `~/.openjarvis` con su instalador oficial (`--no-bg-orchestrator --no-analytics`: sin estadísticas ni descargas en segundo plano) y el modelo `qwen3.5:2b` (3,1 GB). Para quitarlo: `jarvis-uninstall`, borrar `~/.local/lib/ollama` y `~/.local/bin/ollama`, y los modelos en `~/.ollama`.
 
+## Motor de voz del Mac: «Hey KYRO» (sobre OpenJarvis)
+
+Además del modo manos libres del navegador, KYRO tiene un motor de voz propio en `voice/` que corre en el Mac aunque la web esté cerrada: se despierta con **«Hey KYRO» / «Oye KYRO»**, transcribe tu español con Whisper en el propio Mac (GPU de Apple), piensa con OpenJarvis y responde con la voz de macOS. Se le corta con «para».
+
+```bash
+bash scripts/kyro-voice.sh               # arrancarlo a mano (necesita OpenJarvis en marcha)
+bash scripts/kyro-autostart.sh install   # que arranque al iniciar sesión (status / uninstall)
+```
+
+En la web, **Más → Asistente de voz → Usar el motor de voz del Mac** hace que la burbuja enseñe su estado (en espera, escuchando con nivel de voz, pensando, hablando), lo que oyó, la traducción y la respuesta, y lo controla. Detalles, piezas y límites medidos en [voice/README.md](voice/README.md).
+
 ## Google (Calendar, Drive y Gmail)
 
 KYRO se conecta sin servidor: el inicio de sesión de Google devuelve un acceso que se guarda solo en ese dispositivo, dura una hora y se renueva al abrir la app.
