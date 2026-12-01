@@ -1,0 +1,113 @@
+"""Conecta tu Google a OpenJarvis para KYRO, solo con permisos de LECTURA.
+
+    python -m kyro_voice.google_setup            # conectar (o volver a conectar)
+    python -m kyro_voice.google_setup status     # ¿conectado? ¿funciona?
+    python -m kyro_voice.google_setup disconnect # borra los tokens de este Mac
+
+Usa el flujo de inicio de sesión de OpenJarvis (navegador + respuesta en 127.0.0.1:8789) sin tocar su
+código: solo cambia, dentro de este proceso, la lista de permisos que pide. OpenJarvis pediría también
+modificar el calendario y mover correos a la papelera; KYRO solo necesita leer.
+
+El ID y el secreto del cliente los escribes tú (el secreto no se ve al escribirlo). OpenJarvis los guarda
+en ~/.openjarvis/connectors/ junto con los tokens.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import getpass
+import sys
+from datetime import date
+
+READ_ONLY_SCOPES = [
+    "openid",
+    "email",
+    "profile",
+    "https://www.googleapis.com/auth/calendar.readonly",
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/drive.readonly",
+]
+
+HOW_TO = """
+Primero, en Google Cloud (el proyecto de KYRO, ancla-516216):
+  1. APIs y servicios → Biblioteca: activa «Google Calendar API», «Gmail API» y «Google Drive API».
+  2. APIs y servicios → Credenciales → Crear credenciales → ID de cliente de OAuth
+     → Tipo de aplicación: «App de escritorio» → nombre «KYRO Mac» → Crear.
+  3. Copia el ID de cliente y el secreto de cliente de la ventana que aparece.
+"""
+
+
+def _status() -> int:
+    from .google import GoogleReader
+
+    reader = GoogleReader()
+    if not reader.connected():
+        print("Google no está conectado a OpenJarvis. Conéctalo con: bash ~/m1/scripts/kyro-google.sh")
+        return 1
+    print("Google conectado (solo lectura).")
+    for name, check in (
+        ("Calendar", lambda: f"{len(reader.events(date.today(), 7))} eventos en los próximos 7 días"),
+        ("Gmail", lambda: f"{len(reader.important_mail(5))} correos importantes sin leer"),
+        ("Drive", lambda: "búsqueda disponible" if isinstance(reader.drive_search("a", 1), list) else "?"),
+    ):
+        try:
+            print(f"  {name}: {check()}")
+        except Exception as exc:  # noqa: BLE001 — se informa y se sigue con el resto
+            print(f"  {name}: no funciona ({str(exc)[:120]}). ¿Está activada su API en Google Cloud?")
+    return 0
+
+
+def _disconnect() -> int:
+    from openjarvis.connectors import oauth
+
+    for filename in oauth.OAUTH_PROVIDERS["google"].credential_files:
+        oauth.delete_tokens(str(oauth._CONNECTORS_DIR / filename))  # noqa: SLF001
+    print("Desconectado: se han borrado los tokens de Google de este Mac.")
+    print("Para quitar también el acceso en tu cuenta: https://myaccount.google.com/permissions")
+    return 0
+
+
+def _connect() -> int:
+    from openjarvis.connectors import oauth
+
+    provider = oauth.OAUTH_PROVIDERS["google"]
+    creds = oauth.get_client_credentials(provider)
+    if creds and all(creds):
+        client_id, client_secret = creds
+        print("Uso el cliente de Google que ya tenías guardado.")
+    else:
+        print(HOW_TO)
+        client_id = input("ID de cliente: ").strip()
+        client_secret = getpass.getpass("Secreto de cliente (no se verá al escribir): ").strip()
+        if not client_id.endswith(".apps.googleusercontent.com") or not client_secret:
+            print("Eso no parece un ID de cliente de Google (termina en .apps.googleusercontent.com).")
+            return 1
+        oauth.save_client_credentials(provider, client_id, client_secret)
+
+    # Solo lectura: se cambia la lista de permisos en este proceso, sin tocar el código de OpenJarvis.
+    oauth.OAUTH_PROVIDERS["google"] = dataclasses.replace(provider, scopes=READ_ONLY_SCOPES)
+    print("\nSe abre el navegador para que inicies sesión en Google y aceptes el acceso de SOLO LECTURA.")
+    print("Como la app está en modo de prueba, Google avisará de que no está verificada: es la tuya.")
+    tokens = oauth.run_connector_oauth("gcalendar", client_id, client_secret)
+    granted = set((tokens.get("scope") or "").split())
+    writes = [s for s in granted if s.endswith(("/auth/calendar", "/auth/gmail.modify", "/auth/drive"))]
+    if writes:
+        print(f"Aviso: Google ha concedido permisos de escritura que no se pidieron: {writes}")
+    print("\nConectado.")
+    return _status()
+
+
+def main(argv: list[str] | None = None) -> int:
+    action = (argv if argv is not None else sys.argv[1:] or ["connect"])[0]
+    if action == "status":
+        return _status()
+    if action == "disconnect":
+        return _disconnect()
+    if action == "connect":
+        return _connect()
+    print(__doc__)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

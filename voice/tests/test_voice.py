@@ -386,6 +386,78 @@ class ResearchTest(unittest.TestCase):
         self.assertEqual(speaker.said[-1], "I couldn't find anything useful about that online.")
 
 
+class GoogleTest(unittest.TestCase):
+    NOW = __import__("datetime").datetime(2026, 12, 1, 9, 0)  # martes
+
+    def test_que_se_pregunta(self):
+        from datetime import date
+        from kyro_voice.google import read_question
+        q = lambda text: read_question(text, self.NOW)  # noqa: E731
+        self.assertEqual(q("¿Qué tengo mañana?"), {"type": "events", "start": date(2026, 12, 2), "days": 1, "label": "tomorrow"})
+        self.assertEqual(q("¿qué tengo hoy?")["start"], date(2026, 12, 1))
+        self.assertEqual(q("¿qué tengo el viernes?")["start"], date(2026, 12, 4))
+        self.assertEqual(q("¿qué tengo el martes?")["start"], date(2026, 12, 8))  # el próximo, no hoy
+        self.assertEqual(q("¿qué hay esta semana?")["days"], 7)
+        self.assertEqual(q("¿qué es lo siguiente?"), {"type": "next"})
+        self.assertEqual(q("¿tengo correos importantes?"), {"type": "mail"})
+        self.assertEqual(q("busca en mi Drive el contrato de Pérez"), {"type": "drive", "query": "contrato Pérez"})
+        self.assertEqual(q("búscame el presupuesto en drive"), {"type": "drive", "query": "presupuesto"})
+        self.assertIsNone(q("cuéntame algo"))
+
+    def test_respuestas_fijas(self):
+        from datetime import date, datetime
+        from kyro_voice.google import drive_text, events_text, mail_text
+        today = date(2026, 12, 1)
+        events = [{"title": "Dentista", "start": datetime(2026, 12, 2, 10, 0), "all_day": False},
+                  {"title": "Cumple de Ana", "start": date(2026, 12, 2), "all_day": True}]
+        self.assertEqual(events_text(events, date(2026, 12, 2), 1, today),
+                         "Tomorrow you have 2 things in your Google Calendar: at 10 AM, Dentista; and Cumple de Ana.")
+        self.assertEqual(events_text([], today, 1, today, "es"), "No tienes nada en tu Google Calendar hoy.")
+        self.assertEqual(mail_text([{"from": "Ana", "subject": "Contrato"}]), "You have one important unread email: from Ana, «Contrato».")
+        self.assertEqual(drive_text([], "contrato"), "I couldn't find anything called “contrato” in your Drive.")
+
+    def test_sin_app_lee_google_y_con_app_va_a_la_app(self):
+        class FakeGoogle:
+            def __init__(self):
+                self.calls = []
+
+            def connected(self):
+                return True
+
+            def events(self, start, days=1):
+                self.calls.append(("events", start, days))
+                return []
+
+            def drive_search(self, query, limit=3):
+                self.calls.append(("drive", query))
+                return [{"name": "Contrato Pérez.pdf", "modified": ""}]
+
+        google = FakeGoogle()
+        offline = FakeBridge([], online=False)
+        speaker = FakeSpeaker()
+        engine = Engine(FakeSTT({1: "¿qué tengo mañana?", 2: "busca en mi drive el contrato", 3: "recuérdame llamar a Ana"}),
+                        FakeBrain(), speaker, Bus(), bridge=offline, google=google, search=lambda q: ("", []))
+        engine.attend()
+        for key in (1, 2, 3):
+            engine.process(utt(key))
+            for _ in range(200):
+                if not engine.responding:
+                    break
+                time.sleep(0.01)
+        self.assertEqual([c[0] for c in google.calls], ["events", "drive"])
+        self.assertTrue(speaker.said[0].startswith("Nothing in your Google Calendar tomorrow"))
+        self.assertEqual(speaker.said[1], "I found one file in your Drive: «Contrato Pérez.pdf».")
+        self.assertIn("open KYRO in Chrome", speaker.said[2])  # cambiar algo sigue necesitando la app
+        online = FakeBridge([{"text": "Tomorrow you have nothing pending.", "ask": None}])
+        engine.bridge = online
+        engine.process(utt(1))
+        for _ in range(200):
+            if not engine.responding:
+                break
+            time.sleep(0.01)
+        self.assertEqual([t for t, _ in online.asked], ["¿qué tengo mañana?"])  # con la app abierta, manda la app
+
+
 class FakeBridge:
     """Hace de página de KYRO: contesta con lo que le digamos."""
 

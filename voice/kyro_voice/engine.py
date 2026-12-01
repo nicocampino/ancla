@@ -18,12 +18,14 @@ import queue
 import re
 import threading
 import time
+from datetime import datetime
 from typing import Callable, Optional
 
 from .audio import Utterance
 from .brain import clean, split_sentences
 from .events import Bus, now_ms
 from .wake import _norm as normalize
+from .google import drive_text, events_text, mail_text, next_text, read_question
 from .wake import control_command, find_wake, interrupts, is_agenda_request, memory_command, rejoin, research_command
 
 log = logging.getLogger("kyro.engine")
@@ -51,6 +53,9 @@ TEXTS = {
                     "es": "La app de KYRO no ha contestado a tiempo. Mira que esté abierta en Chrome."},
     "done": {"en": "Done.", "es": "Hecho."},
     "searching": {"en": "Let me look that up.", "es": "Lo busco."},
+    "google_error": {"en": "I couldn't read your Google account right now.", "es": "Ahora no he podido leer tu cuenta de Google."},
+    "no_drive": {"en": "Your Google Drive isn't connected yet. Run kyro-google on your Mac to connect it.",
+                 "es": "Tu Google Drive aún no está conectado. Ejecuta kyro-google en el Mac para conectarlo."},
     "no_results": {"en": "I couldn't find anything useful about that online.", "es": "No he encontrado nada útil sobre eso en internet."},
     "remembered": {"en": "Got it, I'll remember that.", "es": "Hecho, lo recordaré."},
     "already": {"en": "I already had that one.", "es": "Eso ya lo tenía."},
@@ -76,9 +81,11 @@ def recall_text(items: list[tuple[str, str]], lang: str) -> str:
 class Engine:
     def __init__(self, stt, brain, speaker, bus: Bus, *, reply_lang: str = "en", translate: bool = True,
                  attentive_seconds: float = 30.0, clock: Callable[[], float] = time.monotonic,
-                 memory=None, on_settings: Callable[[dict], None] = lambda settings: None, bridge=None, search=None):
+                 memory=None, on_settings: Callable[[dict], None] = lambda settings: None, bridge=None, search=None,
+                 google=None):
         self.stt, self.brain, self.speaker, self.bus = stt, brain, speaker, bus
         self.search = search  # búsqueda en internet (research.py, con la herramienta de OpenJarvis)
+        self.google = google  # tu Google en solo lectura, con los conectores de OpenJarvis (google.py)
         self.bridge = bridge  # la página de KYRO: agenda, avisos, Google (ver bridge.py)
         self.app_question_until = 0.0  # la app preguntó algo («¿lo borro?»): la siguiente frase es para ella
         self.memory = memory  # memoria de KYRO en OpenJarvis (personas/kyro/MEMORY.md)
@@ -243,12 +250,18 @@ class Engine:
         remember = memory_command(text) if self.memory is not None else None
         if remember:
             return self.run_memory(remember, text)
+        question = read_question(text, datetime.now()) if self.google is not None else None
+        if question and question["type"] == "drive":
+            return self.via_google(question, text)  # «busca en mi Drive…» (antes que buscar en internet)
         query = research_command(text) if self.search is not None else None
         if query:
             return self.via_research(query, text)
         if is_agenda_request(text) and self.bridge is not None:
             if self.bridge.available():
                 return self.via_app(text)
+            # Sin la app abierta: lo que solo es leer se contesta con tu Google, si está conectado.
+            if question and self.google.connected():
+                return self.via_google(question, text)
             log.info("Tú (agenda, sin la app abierta): %s", text)
             self.phase = "attentive"
             self._publish(heard=text, heard_en=None)
@@ -371,6 +384,46 @@ class Engine:
                     self._publish(heard_en=english)
             except Exception as exc:
                 log.info("Sin traducción: %s", exc)
+
+    def via_google(self, question: dict, text: str) -> None:
+        """Lectura de tu Google con los conectores de OpenJarvis. Respuesta fija, sin pasar por el modelo."""
+        if self.responding:
+            self.speaker.stop()
+        self.turn += 1
+        turn = self.turn
+        log.info("Tú (Google, solo lectura): %s", text)
+        self.phase = "attentive"
+        self.cancelled = False
+        self.responding = True
+        self._publish(heard=text, heard_en=None, reply="", turn=turn)
+        threading.Thread(target=self._google_worker, args=(question, turn), name="kyro-google", daemon=True).start()
+
+    def _google_worker(self, question: dict, turn: int) -> None:
+        lang = self.reply_lang
+        started = time.monotonic()
+        try:
+            if not self.google.connected():
+                reply = TEXTS["no_drive"][lang]
+            elif question["type"] == "events":
+                events = self.google.events(question["start"], question["days"])
+                reply = events_text(events, question["start"], question["days"], datetime.now().date(), lang)
+            elif question["type"] == "next":
+                reply = next_text(self.google.next_event(), lang)
+            elif question["type"] == "mail":
+                reply = mail_text(self.google.important_mail(), lang)
+            else:
+                reply = drive_text(self.google.drive_search(question["query"]), question["query"], lang)
+        except Exception as exc:  # sin conexión, permiso retirado, API sin activar…
+            log.warning("Google falló: %s", exc)
+            reply = TEXTS["google_error"][lang]
+        log.info("Google (%.1f s): %s", time.monotonic() - started, reply)
+        if turn != self.turn or self.cancelled:
+            return
+        self.responding = False
+        self._publish(reply=reply)
+        self.speaker.say(reply)
+        if not self.speaker.busy() and self.phase != "paused":
+            self.attend()
 
     def via_app(self, text: str) -> None:
         """La agenda la lleva la app de KYRO: se le pasa la frase y se dice lo que conteste."""

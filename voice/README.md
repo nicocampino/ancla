@@ -53,6 +53,18 @@ Tus tareas, avisos y la conexión con Google viven en la app web de KYRO. Por es
 
 «Hey KYRO, **busca** cuánto mide la torre Eiffel», «**búscame en internet**…», «**investiga**…», «**averigua**…», «**mira en internet**…» o «¿qué dice internet de…?». KYRO dice «Let me look that up», busca con la herramienta `web_search` de OpenJarvis (`research.py`; por defecto el nivel gratuito de You.com y, si falla, DuckDuckGo: solo se envía el texto de la búsqueda) y el modelo resume **solo lo encontrado** en una a tres frases, diciendo de qué sitio sale; si los resultados no responden, lo dice. La burbuja enseña las fuentes. Medido: búsqueda en 0,7–1 s y respuesta completa en unos 7 s.
 
+## Tu Google con la app cerrada (fase 4)
+
+Con la página de KYRO abierta, la agenda la lleva la app (y su conexión con Google). Si no está abierta, las preguntas que **solo leen** se contestan con los conectores de Google de OpenJarvis (`google.py`):
+
+- «¿Qué tengo hoy / mañana / el viernes / esta semana?» y «¿qué es lo siguiente?» → tus calendarios de Google.
+- «¿Tengo correos importantes?» → Gmail (no leídos e importantes de los últimos 7 días: remitente y asunto).
+- «Busca en mi Drive el contrato de Pérez» → nombres de archivos de Drive.
+
+Las respuestas son fijas (no pasan por el modelo). Apuntar, mover o borrar sigue necesitando la app.
+
+**Conectar** (una vez): `bash scripts/kyro-google.sh`. Pide un «ID de cliente de OAuth» de tipo **App de escritorio** creado en Google Cloud (el script explica dónde) y abre Google para aceptar. Usa el inicio de sesión de OpenJarvis, pero pide **solo permisos de lectura** (`calendar.readonly`, `gmail.readonly`, `drive.readonly`): OpenJarvis pediría también modificar el calendario y mover correos a la papelera. Los tokens los guarda OpenJarvis en `~/.openjarvis/connectors/`. `status` comprueba, `disconnect` los borra (y el acceso se retira del todo en https://myaccount.google.com/permissions).
+
 ## Ajustes (`~/.openjarvis/kyro-voice.toml`, opcional)
 
 ```toml
