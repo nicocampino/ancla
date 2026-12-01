@@ -71,6 +71,18 @@ if command -v pbcopy >/dev/null; then
   pbcopy < "$KEYFILE"
   echo "La clave para KYRO está en el portapapeles."
 fi
+
+# Si ya hay un OpenJarvis escuchando en ese puerto, no arrancar otro: basta con la clave.
+if curl -s -m 2 "http://127.0.0.1:$PORT/health" 2>/dev/null | grep -q '"ok"'; then
+  echo "OpenJarvis ya está en marcha en http://127.0.0.1:$PORT. Puedes usarlo desde KYRO."
+  exit 0
+fi
+if lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
+  echo "El puerto $PORT lo está usando otro programa. Prueba con: KYRO_PORT=8010 bash $0"
+  echo "(y en KYRO cambia la dirección a http://127.0.0.1:8010)"
+  exit 1
+fi
+
 echo "OpenJarvis para KYRO en http://127.0.0.1:$PORT (modelo $MODEL). Ctrl+C para pararlo."
 
 OPENJARVIS_CONFIG="$CONFIG" OPENJARVIS_CORS_ORIGINS="$ORIGINS" OPENJARVIS_API_KEY="$(cat "$KEYFILE")" \
