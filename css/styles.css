@@ -179,6 +179,7 @@ summary { cursor: pointer; min-height: 44px; display: list-item; padding-top: 10
 .suggestion .eyebrow { color: var(--text); }
 .warn { background: var(--cta); color: var(--cta-text); border-radius: var(--r-md); padding: 12px 16px; }
 .warn a { color: inherit; }
+div.warn { margin: 16px 0; }
 .ok-box { background: var(--card); border: 1px solid var(--accent); border-radius: var(--r-md); padding: 12px 16px; }
 .ok-box p, .warn p { margin: 0 0 6px; }
 .warn ol, .ok-box ol { margin: 6px 0 0; padding-left: 20px; }
@@ -237,6 +238,8 @@ strong.ok { color: var(--heading); }
 .diag-list .diag { justify-content: space-between; align-items: center; gap: 12px; }
 .diag-list .diag span { color: var(--muted); }
 .diag-list .diag strong { text-align: right; overflow-wrap: anywhere; }
+
+code { padding: 1px 6px; border-radius: var(--r-sm); background: var(--card-alt); color: var(--heading); font-size: .875em; overflow-wrap: anywhere; }
 
 /* Agenda · calendario de mes, semana y día */
 button.square { width: 44px; padding: 0; flex: none; }

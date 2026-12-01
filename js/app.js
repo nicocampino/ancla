@@ -14,13 +14,14 @@ import { renderGuide } from './views/guide.js';
 import { openAssistant, unlockSpeech, renderVoiceSetup } from './voice.js';
 import { consumeRedirect, startGoogle, onGoogleChange } from './google.js';
 import { renderGoogle, renderMail } from './views/google.js';
+import { renderJarvis } from './views/jarvis.js';
 
 // Si volvemos de iniciar sesión en Google, se recoge el acceso antes de pintar nada.
 const googleReturn = consumeRedirect();
 
 const ROUTES = {
   hoy: renderToday, agenda: renderAgenda, rutinas: renderRoutines, enfoque: renderFocus, mas: renderMore,
-  asistente: renderAssistantHelp, voz: renderVoiceSetup, google: renderGoogle, correo: renderMail, listas: renderLists, donde: renderPlaces, planes: renderPlans, revision: renderReview, guia: renderGuide, ajustes: renderSettings,
+  asistente: renderAssistantHelp, voz: renderVoiceSetup, google: renderGoogle, correo: renderMail, listas: renderLists, donde: renderPlaces, planes: renderPlans, revision: renderReview, guia: renderGuide, ajustes: renderSettings, jarvis: renderJarvis,
 };
 const NAV = [['hoy', 'Hoy'], ['agenda', 'Agenda'], ['rutinas', 'Rutinas'], ['enfoque', 'Enfoque'], ['mas', 'Más']];
 

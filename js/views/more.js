@@ -14,6 +14,7 @@ const MENU = [
   ['#/asistente', '🎙️ Asistente de voz', 'Apunta, mueve y ajusta avisos hablando'],
   ['#/voz', '🔧 Configurar voz', 'Da permiso al micrófono y prueba que te oye'],
   ['#/google', '🔗 Google', 'Calendar, copia en Drive y correos importantes'],
+  ['#/jarvis', '🧠 IA local (OpenJarvis)', 'Ayuda al asistente cuando no entiende algo'],
   ['#/listas', '🎒 Listas antes de salir', 'Repasa lo que no puedes dejarte'],
   ['#/donde', '🔍 ¿Dónde lo dejé?', 'Apunta dónde guardas las cosas'],
   ['#/planes', '🧭 Planes «si… entonces»', 'Decide ahora lo que harás después'],

@@ -56,6 +56,24 @@ Instalada así, funciona sin conexión y el navegador no borra sus datos por fal
 
 KYRO interpreta las órdenes **en el propio dispositivo**: no usa ninguna IA externa ni envía tus tareas a un servidor. El paso de voz a texto lo hace el sistema (en iPhone, el dictado de Apple; en Chrome, Google), igual que al dictar en cualquier app. Si el navegador no deja escuchar directamente, el asistente abre un campo de texto y puedes dictar con el micrófono del teclado.
 
+## IA local con OpenJarvis (opcional)
+
+[OpenJarvis](https://github.com/open-jarvis/OpenJarvis) (Stanford, Apache 2.0) ejecuta una IA en tu propio ordenador con Ollama. KYRO no copia su código: OpenJarvis está escrito en Python, necesita modelos de varios GB y no funciona dentro de una página web ni en el iPhone. Lo que hace KYRO es **hablar con su servidor local**.
+
+Cómo se usa: cuando las reglas del asistente no entienden una frase, KYRO pide a OpenJarvis que la **reescriba** con palabras que las reglas sí entienden («que no se me olvide pagar la luz antes del viernes» → «recuérdame pagar la luz el viernes»). KYRO calcula las fechas y **enseña lo que haría antes de hacerlo**; nada se guarda sin tu «Sí». Las preguntas se responden directamente. Si OpenJarvis no está en marcha, el asistente sigue como siempre.
+
+Por qué así: con el modelo que cabe en un Mac de 8 GB (`qwen3.5:2b`), dejar que la IA calcule días y horas daba errores en casi todas las frases de prueba, mientras que las reglas acertaban 7 de 8 al instante. Como ayuda para lo que las reglas no entienden sí aporta, aunque tarda de 1 a 10 segundos y a veces se equivoca: por eso pide confirmación.
+
+Ponerlo en marcha en el Mac:
+
+```bash
+bash scripts/kyro-openjarvis.sh
+```
+
+El script solo escucha en `127.0.0.1:8000`, solo acepta peticiones de KYRO (CORS), exige una clave (se crea la primera vez en `~/.openjarvis/kyro-api-key` y se copia al portapapeles en cada arranque) y usa una configuración propia sin herramientas: el modelo no puede ejecutar órdenes ni leer archivos. Después, en KYRO: **Más → IA local (OpenJarvis)**, pega la clave, marca la casilla, «Guardar» y «Probar conexión». Solo funciona abriendo KYRO en ese mismo ordenador; desde el iPhone haría falta un túnel seguro (por ejemplo Tailscale), que aún no está preparado.
+
+Instalación que se hizo en este Mac: Ollama 0.40.19 en `~/.local/lib/ollama` (sin tocar `/Applications`), OpenJarvis en `~/.openjarvis` con su instalador oficial (`--no-bg-orchestrator --no-analytics`: sin estadísticas ni descargas en segundo plano) y el modelo `qwen3.5:2b` (3,1 GB). Para quitarlo: `jarvis-uninstall`, borrar `~/.local/lib/ollama` y `~/.local/bin/ollama`, y los modelos en `~/.ollama`.
+
 ## Google (Calendar, Drive y Gmail)
 
 KYRO se conecta sin servidor: el inicio de sesión de Google devuelve un acceso que se guarda solo en ese dispositivo, dura una hora y se renueva al abrir la app.

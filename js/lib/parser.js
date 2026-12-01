@@ -97,16 +97,18 @@ export function parseCapture(input, now = new Date(), { fill = true } = {}) {
         out.date = today;
         if (!out.time) out.time = m[1] === 'tarde' ? '17:00' : '21:00';
       })
-      || take(new RegExp(`\\b(?:para )?(?:el |al )?(?:(?:${DAY}),? )?(\\d{1,2}) de (${MONTHS.join('|')})(?: de (\\d{4}))?\\b`), (m) => {
+      || take(new RegExp(`\\b(?:para |antes del |antes de |hasta el |hasta )?(?:el |al )?(?:(?:${DAY}),? )?(\\d{1,2}) de (${MONTHS.join('|')})(?: de (\\d{4}))?\\b`), (m) => {
         const key = dateFromParts(today, Number(m[1]), MONTHS.indexOf(m[2]), m[3] ? Number(m[3]) : undefined);
         if (!key) return false;
         out.date = key;
       })
-      || take(/\b(?:para )?(?:el |al )?(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\b/, (m) => {
+      || take(/\b(?:para |antes del |antes de |hasta el |hasta )?(?:el |al )?(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\b/, (m) => {
         const key = dateFromParts(today, Number(m[1]), Number(m[2]) - 1, m[3] ? Number(m[3]) : undefined);
         if (!key) return false;
         out.date = key;
       })
+      // «Antes del viernes» / «hasta el viernes»: plazo. Va antes que «al viernes» para no confundirlo con «del viernes al lunes».
+      || take(new RegExp(`\\b(?:antes del|antes de el|hasta el) (${DAY})\\b`), (m) => { out.date = nextWeekday(today, WEEKDAYS[m[1]]); })
       || take(new RegExp(`\\b(?:para )?(?:el |al |este |el proximo |al proximo |proximo )(${DAY})(?: que viene)?\\b`), (m) => { out.date = nextWeekday(today, WEEKDAYS[m[1]]); })
       || take(new RegExp(`\\b(${DAY})$`), (m) => { out.date = nextWeekday(today, WEEKDAYS[m[1]]); });
   }

@@ -111,3 +111,9 @@ test('calendario .ics válido con alarmas', () => {
   assert.match(ics.replace(/\r\n /g, ''), /Dentista\\, revisión\\;/);
   for (const line of ics.split('\r\n')) assert.ok(Buffer.byteLength(line) <= 75, line);
 });
+
+test('«antes del» y «hasta el» marcan la fecha sin ensuciar el título', () => {
+  assert.deepEqual(parse('pagar la luz antes del viernes'), { title: 'Pagar la luz', date: '2026-12-04', time: null, repeat: 'none' });
+  assert.deepEqual(parse('entregar el informe antes del 10 de diciembre'), { title: 'Entregar el informe', date: '2026-12-10', time: null, repeat: 'none' });
+  assert.equal(parse('vacaciones hasta el 15/12').date, '2026-12-15');
+});

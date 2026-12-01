@@ -1,6 +1,6 @@
 // Asistente de voz: escucha, interpreta en el dispositivo, actúa y responde hablando.
 import { state, saveItem, newItem, removeFrom, setDone } from './store.js';
-import { interpret, HELP, itemLabel } from './lib/assistant.js';
+import { interpret, HELP, itemLabel, describeWhen } from './lib/assistant.js';
 import { h, button, openDialog, toast } from './dom.js';
 import { toKey } from './lib/dates.js';
 import { pauseAudio, resumeAudio } from './alarms.js';
@@ -8,6 +8,7 @@ import { startFocus } from './views/focus.js';
 import { unstuck } from './views/today.js';
 import { editItem } from './views/editor.js';
 import { active, tokenValid, linked, fetchMail, syncAll, calendarEvents, reconnect } from './google.js';
+import { jarvisOn, rewriteWithJarvis } from './jarvis.js';
 
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 const ctx = { lastId: null };
@@ -324,16 +325,56 @@ function perform(action, text) {
   }
 }
 
+const understand = (text, forceId) => interpret(text, state, new Date(), { lastId: ctx.lastId, forceId, events: calendarEvents() });
+
 export function handle(text, forceId) {
   const clean = String(text || '').trim();
   if (!clean) return;
   if (!forceId) add('me', clean);
   try {
-    perform(interpret(clean, state, new Date(), { lastId: ctx.lastId, forceId, events: calendarEvents() }), clean);
+    const result = understand(clean, forceId);
+    if (result.type === 'unknown' && !forceId && jarvisOn()) return askJarvis(clean, result);
+    perform(result, clean);
   } catch (error) {
     console.error(error);
     reply('Algo falló al entender eso. Prueba a decirlo de otra forma.');
   }
+  return undefined;
+}
+
+const CHANGES = ['create', 'update', 'done'];
+
+// Qué haría exactamente, para poder ver el error antes de aceptarlo.
+function preview(result) {
+  if (result.type === 'create') return `Apuntaría «${result.item.title}», ${describeWhen(result.item, toKey(new Date()))}.`;
+  if (result.type === 'done') return `Marcaría como hecha «${findItem(result.id)?.title || 'esa tarea'}».`;
+  return `Quedaría así: ${result.reply.replace(/^(Listo\.|Anotado:)\s*/, '')}`;
+}
+
+// Si las reglas no entienden, OpenJarvis reescribe la frase y se enseña antes de hacer nada:
+// el modelo pequeño se equivoca a veces y un aviso mal puesto es peor que ninguno.
+function askJarvis(clean, fallback) {
+  add('bot', 'No lo entendí a la primera. Se lo pregunto a OpenJarvis en tu ordenador…');
+  setStatus('Pensando con OpenJarvis…');
+  rewriteWithJarvis(clean).then((rewritten) => {
+    setStatus('');
+    const result = rewritten ? understand(rewritten) : null;
+    if (!result || result.type === 'unknown') return reply(`OpenJarvis tampoco lo tiene claro. ${fallback.reply}`);
+    // Preguntas, ayuda y lo que ya pide su propia confirmación no cambian nada todavía.
+    if (!CHANGES.includes(result.type)) {
+      add('bot', `OpenJarvis lo entendió como: «${rewritten}».`);
+      return perform(result, rewritten);
+    }
+    return reply(`Con ayuda de OpenJarvis entendí: «${rewritten}». ${preview(result)} ¿Lo hago así?`, [
+      { label: 'Sí, hazlo', cls: 'chip primary', fn: () => {
+        try { perform(understand(rewritten), rewritten); } catch (error) { console.error(error); reply('Algo falló. Prueba a decirlo de otra forma.'); }
+      } },
+      { label: 'No', fn: () => reply('Vale, no hago nada. Prueba a decirlo de otra forma o apúntalo a mano.') },
+    ]);
+  }).catch((error) => {
+    setStatus('');
+    reply(`${fallback.reply} (${error.message})`);
+  });
 }
 
 // ---------- Micrófono dentro del asistente ----------
