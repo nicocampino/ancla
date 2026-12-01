@@ -149,13 +149,28 @@ export function findItem(ref, state, now, ctx = {}, { pendingOnly = true } = {})
 const lowerFirst = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 
 // «a las 9:00», «a la 1:30»: sin cero inicial para que se lea bien en voz alta.
-export function atTime(time) {
+// En inglés, con AM/PM: «at 9 AM», «at 6:30 PM».
+export function atTime(time, en = false) {
+  if (en) {
+    const [h, m] = time.split(':').map(Number);
+    return `at ${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''} ${h < 12 ? 'AM' : 'PM'}`;
+  }
   const clock = time.replace(/^0(?=\d)/, '');
   return `${clock.startsWith('1:') ? 'a la' : 'a las'} ${clock}`;
 }
 
-export function spoken(minutes) {
+export function spoken(minutes, en = false) {
   const m = Math.abs(Math.round(minutes));
+  if (en) {
+    const unit = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    if (m < 60) return unit(m, 'minute');
+    if (m >= 1440) return unit(Math.round(m / 1440), 'day');
+    const h = Math.floor(m / 60);
+    const rest = m % 60;
+    if (!rest) return unit(h, 'hour');
+    if (rest === 30) return h === 1 ? 'an hour and a half' : `${h} and a half hours`;
+    return `${unit(h, 'hour')} and ${unit(rest, 'minute')}`;
+  }
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   if (m < 60) return plural(m, 'minuto', 'minutos');
   if (m % 1440 === 0) return plural(m / 1440, 'día', 'días');
@@ -167,34 +182,54 @@ export function spoken(minutes) {
   return `${plural(h, 'hora', 'horas')} y ${plural(rest, 'minuto', 'minutos')}`;
 }
 const REPEAT_TEXT = { daily: 'cada día', weekdays: 'de lunes a viernes', weekly: 'cada semana', monthly: 'cada mes' };
+const REPEAT_EN = { daily: 'every day', weekdays: 'every weekday', weekly: 'every week', monthly: 'every month' };
 
-export function describeWhen(item, today) {
-  if (!item.date) return 'sin fecha';
-  const at = item.time ? ` ${atTime(item.time)}` : '';
+/** Nombre del día en inglés: «Today», «Tomorrow», «Thursday, December 3». */
+export function dayTitleEn(key, today) {
+  if (key === today) return 'Today';
+  if (key === addDays(today, 1)) return 'Tomorrow';
+  if (key === addDays(today, -1)) return 'Yesterday';
+  return fromKey(key).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+}
+
+// «today», «tomorrow», «on Friday» (esta semana) o «on Friday, December 11».
+function dayPhraseEn(key, today) {
+  const title = dayTitleEn(key, today);
+  if (['Today', 'Tomorrow', 'Yesterday'].includes(title)) return title.toLowerCase();
+  const ahead = Math.round((fromKey(key) - fromKey(today)) / 86400000);
+  return ahead > 1 && ahead < 7 ? `on ${fromKey(key).toLocaleDateString('en-US', { weekday: 'long' })}` : `on ${title}`;
+}
+
+export function describeWhen(item, today, en = false) {
+  if (!item.date) return en ? 'with no date' : 'sin fecha';
+  const at = item.time ? ` ${atTime(item.time, en)}` : '';
   if (isRepeating(item)) {
-    const day = item.repeat === 'weekly' ? `cada ${fromKey(item.date).toLocaleDateString('es', { weekday: 'long' })}` : REPEAT_TEXT[item.repeat];
+    const day = en
+      ? (item.repeat === 'weekly' ? `every ${fromKey(item.date).toLocaleDateString('en-US', { weekday: 'long' })}` : REPEAT_EN[item.repeat])
+      : (item.repeat === 'weekly' ? `cada ${fromKey(item.date).toLocaleDateString('es', { weekday: 'long' })}` : REPEAT_TEXT[item.repeat]);
     return `${day}${at}`;
   }
+  if (en) return `${dayPhraseEn(item.date, today)}${at}`;
   const label = formatDay(item.date, today);
   return `${['Hoy', 'Mañana', 'Ayer'].includes(label) ? label.toLowerCase() : `el ${lowerFirst(label)}`}${at}`;
 }
 
-export const itemLabel = (item, today) => `${item.title} · ${describeWhen(item, today)}`;
+export const itemLabel = (item, today, en = false) => `${item.title} · ${describeWhen(item, today, en)}`;
 
 // Solo cuenta los avisos que todavía pueden sonar.
-function alertsText(alerts, item, now) {
+function alertsText(alerts, item, now, en = false) {
   const start = item?.date && item?.time && !isRepeating(item) ? fromKey(item.date, item.time).getTime() : null;
   const list = [...alerts].filter((m) => m > 0 && (start === null || start - m * 60000 > now))
-    .sort((a, b) => b - a).map(spoken);
-  if (!list.length) return 'solo a la hora exacta';
-  const joined = list.length > 1 ? `${list.slice(0, -1).join(', ')} y ${list.at(-1)}` : list[0];
-  return `${joined} antes`;
+    .sort((a, b) => b - a).map((m) => spoken(m, en));
+  if (!list.length) return en ? 'only at the exact time' : 'solo a la hora exacta';
+  const joined = list.length > 1 ? `${list.slice(0, -1).join(', ')} ${en ? 'and' : 'y'} ${list.at(-1)}` : list[0];
+  return `${joined} ${en ? 'before' : 'antes'}`;
 }
 
-function listForSpeech(items, day, today) {
-  const parts = items.slice(0, 6).map((i) => (i.time ? `${atTime(i.time)}, ${i.title}` : i.title));
-  if (items.length > 6) parts.push(`y ${items.length - 6} más`);
-  return parts.length > 1 ? `${parts.slice(0, -1).join('; ')}; y ${parts.at(-1)}` : parts[0];
+function listForSpeech(items, day, today, en = false) {
+  const parts = items.slice(0, 6).map((i) => (i.time ? `${atTime(i.time, en)}, ${i.title}` : i.title));
+  if (items.length > 6) parts.push(en ? `and ${items.length - 6} more` : `y ${items.length - 6} más`);
+  return parts.length > 1 ? `${parts.slice(0, -1).join('; ')}; ${en ? 'and' : 'y'} ${parts.at(-1)}` : parts[0];
 }
 
 // Citas de Google Calendar (si están conectadas) para un día.
@@ -235,7 +270,8 @@ function cleanRef(norm) {
     .replace(/\s+/g, ' ').trim();
 }
 
-function notFound(ref) {
+function notFound(ref, en) {
+  if (en) return say('unknown', ref ? `I couldn't find anything like “${ref}”. Tell me the name the way you wrote it down.` : "I'm not sure what you mean. Tell me the name of the task.");
   return say('unknown', ref ? `No encontré nada parecido a «${ref}». Dime el nombre como lo apuntaste.` : 'No sé a qué te refieres. Dime el nombre de la tarea.');
 }
 
@@ -244,26 +280,37 @@ function choose(found, reply) {
 }
 
 function resolve(ref, state, now, ctx, opts) {
+  const en = ctx.lang === 'en';
   const found = findItem(ref, state, now, ctx, opts);
   if (found.item) return { item: found.item };
-  if (found.ambiguous) return { action: choose(found, 'Encontré varias. ¿Cuál?') };
-  return { action: notFound(ref) };
+  if (found.ambiguous) return { action: choose(found, en ? 'I found a few. Which one?' : 'Encontré varias. ¿Cuál?') };
+  return { action: notFound(ref, en) };
 }
 
+/**
+ * Entiende una orden en español. Con `ctx.lang === 'en'` responde en inglés
+ * (las órdenes se siguen diciendo en español; los títulos quedan como los apuntaste).
+ */
 export function interpret(input, state, now = new Date(), ctx = {}) {
   const { text, norm } = prepare(input);
   const today = toKey(now);
-  if (!norm) return say('unknown', 'No te oí. Prueba otra vez.');
+  const en = ctx.lang === 'en';
+  const T = (es, english) => (en ? english : es);
+  if (!norm) return say('unknown', T('No te oí. Prueba otra vez.', "I didn't catch that. Try again."));
 
   // Deshacer, ayuda y atajos
   if (/^(deshaz(lo)?|deshacer|anula lo ultimo|cancela lo ultimo|vuelve atras|me equivoque)\b/.test(norm)) return say('undo', '');
   if (/^(ayuda|que puedes hacer|que sabes hacer|como funciona|que te puedo (pedir|decir)|que puedo decir)/.test(norm)) {
-    return say('help', 'Puedo apuntar cosas, moverlas, posponerlas, cambiar sus avisos, decirte qué tienes y marcar tareas como hechas. Por ejemplo: «Mueve el dentista al viernes a las 5».');
+    return say('help', T('Puedo apuntar cosas, moverlas, posponerlas, cambiar sus avisos, decirte qué tienes y marcar tareas como hechas. Por ejemplo: «Mueve el dentista al viernes a las 5».',
+      'I can note things down, move them, push them back, change their reminders, tell you what you have coming up and check things off. For example: «Mueve el dentista al viernes a las 5».'));
   }
-  if (/\b(estoy bloquead[oa]|no se por donde empezar|no puedo empezar|me cuesta empezar)\b/.test(norm)) return say('stuck', 'Vamos a empezar con algo muy pequeño.');
+  if (/\b(estoy bloquead[oa]|no se por donde empezar|no puedo empezar|me cuesta empezar)\b/.test(norm)) return say('stuck', T('Vamos a empezar con algo muy pequeño.', "Let's start with something really small."));
 
-  if (/^(que hora es|me dices la hora)$/.test(norm)) return say('answer', `Son ${atTime(toTime(now)).replace(/^a /, '')}.`);
-  if (/^(que dia es hoy|que dia es|a que dia estamos|que fecha es hoy|que fecha es)$/.test(norm)) return say('answer', `Hoy es ${lowerFirst(fromKey(today).toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' }))}.`);
+  if (/^(que hora es|me dices la hora)$/.test(norm)) return say('answer', T(`Son ${atTime(toTime(now)).replace(/^a /, '')}.`, `It's ${atTime(toTime(now), true).replace(/^at /, '')}.`));
+  if (/^(que dia es hoy|que dia es|a que dia estamos|que fecha es hoy|que fecha es)$/.test(norm)) {
+    return say('answer', T(`Hoy es ${lowerFirst(fromKey(today).toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' }))}.`,
+      `Today is ${fromKey(today).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}.`));
+  }
 
   // ¿Qué es lo siguiente?
   if (/^(que (es lo|hay|tengo|me toca) (siguiente|proximo|ahora)|que me toca|cual es (lo|mi) (siguiente|proxim[oa])|lo siguiente|que sigue|que viene ahora)/.test(norm)) {
@@ -275,10 +322,13 @@ export function interpret(input, state, now = new Date(), ctx = {}) {
     if (upcoming.length) {
       const { i, day } = upcoming[0];
       const minutes = Math.round((fromKey(day, i.time) - now) / 60000);
-      const when = minutes > 0 ? `en ${spoken(minutes)}, ${describeWhen({ ...i, date: day, repeat: 'none' }, today)}` : `era ${describeWhen({ ...i, date: day, repeat: 'none' }, today)}`;
+      const at = describeWhen({ ...i, date: day, repeat: 'none' }, today, en);
+      if (en) return say('answer', `Next up is ${i.title}, ${minutes > 0 ? `in ${spoken(minutes, true)}, ${at}` : `it was ${at}`}.`, { focusId: i.id });
+      const when = minutes > 0 ? `en ${spoken(minutes)}, ${at}` : `era ${at}`;
       return say('answer', `Lo siguiente es ${i.title}, ${when}.`, { focusId: i.id });
     }
     const open = [...carriedOver(state.items, today), ...itemsOn(state.items, today).filter((i) => !isDone(i, today))];
+    if (en) return say('answer', open.length ? `Nothing else with a time today. Still to do: ${open[0].title}.` : 'Nothing with a time left. A good moment to rest or go through your inbox.');
     return say('answer', open.length ? `No tienes nada más con hora hoy. Pendiente: ${open[0].title}.` : 'No tienes nada pendiente con hora. Buen momento para descansar o mirar la bandeja.');
   }
 
@@ -287,7 +337,7 @@ export function interpret(input, state, now = new Date(), ctx = {}) {
   if (when) {
     const r = resolve(when[1], state, now, ctx, { pendingOnly: false });
     if (r.action) return r.action;
-    return say('answer', `${r.item.title}: ${describeWhen(r.item, today)}.`, { focusId: r.item.id });
+    return say('answer', `${r.item.title}: ${describeWhen(r.item, today, en)}.`, { focusId: r.item.id });
   }
 
   // Correo y sincronización con Google
@@ -303,13 +353,22 @@ export function interpret(input, state, now = new Date(), ctx = {}) {
         const days = Array.from({ length: 7 }, (_, n) => addDays(today, n))
           .map((d) => [d, [...itemsOn(state.items, d).filter((i) => !isDone(i, d) && !['daily', 'weekdays'].includes(i.repeat)), ...dayEvents(ctx, d)]])
           .filter(([, list]) => list.length);
-        if (!days.length) return say('answer', 'No tienes nada programado esta semana, aparte de lo diario.');
-        return say('answer', days.map(([d, list]) => `${formatDay(d, today)}: ${list.map((i) => i.title).join(', ')}`).join('. ') + '.');
+        if (!days.length) return say('answer', T('No tienes nada programado esta semana, aparte de lo diario.', 'Nothing scheduled this week, apart from your daily things.'));
+        return say('answer', days.map(([d, list]) => `${en ? dayTitleEn(d, today) : formatDay(d, today)}: ${list.map((i) => i.title).join(', ')}`).join('. ') + '.');
       }
       const day = parseCapture(text, now, { fill: false }).date || today;
       const list = [...itemsOn(state.items, day).filter((i) => !isDone(i, day)), ...dayEvents(ctx, day)]
         .sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
       const late = day === today ? carriedOver(state.items, today) : [];
+      if (en) {
+        const title = dayTitleEn(day, today);
+        const label = ['Today', 'Tomorrow'].includes(title) ? title : `On ${title},`;
+        if (!list.length && !late.length) return say('answer', `${label} you have nothing pending.`);
+        const parts = [];
+        if (list.length) parts.push(`${label} you have ${list.length === 1 ? 'one thing' : `${list.length} things`}: ${listForSpeech(list, day, today, true)}.`);
+        if (late.length) parts.push(`Also still pending: ${late.slice(0, 3).map((i) => i.title).join(', ')}.`);
+        return say('answer', parts.join(' '));
+      }
       const label = ['Hoy', 'Mañana'].includes(formatDay(day, today)) ? formatDay(day, today) : `El ${lowerFirst(formatDay(day, today))},`;
       if (!list.length && !late.length) return say('answer', `${label} no tienes nada pendiente.`);
       const parts = [];
@@ -326,7 +385,8 @@ export function interpret(input, state, now = new Date(), ctx = {}) {
     const forMatch = /\bpara (?!\d)(.+)$/.exec(focusNorm);
     const ref = forMatch ? focusText.slice(forMatch.index + 5).trim() : '';
     const found = ref ? findItem(ref, state, now, ctx) : {};
-    return say('focus', `Empiezo ${spoken(minutes)} de enfoque${found.item ? ` para ${found.item.title}` : ''}.`, {
+    return say('focus', T(`Empiezo ${spoken(minutes)} de enfoque${found.item ? ` para ${found.item.title}` : ''}.`,
+      `Starting ${spoken(minutes, true)} of focus time${found.item ? ` for ${found.item.title}` : ''}.`), {
       minutes: Math.min(240, minutes), title: found.item?.title || ref || 'Enfoque', itemId: found.item?.id,
     });
   }
@@ -338,7 +398,8 @@ export function interpret(input, state, now = new Date(), ctx = {}) {
     const ref = cleanRef(norm.replace(/\b(quita(le)?|quitar|elimina(r)?|borra(r)?|desactiva(r)?|sin|todos?|todas?|los|las|el|la|avisos?|alarmas?|alertas?|previos?|de|del|para|a|al)\b/g, ' '));
     const r = resolve(ref, state, now, ctx);
     if (r.action) return r.action;
-    return say('update', `Quité los avisos previos de ${r.item.title}. Te avisaré solo a la hora exacta.`, { id: r.item.id, changes: { alerts: [] } });
+    return say('update', T(`Quité los avisos previos de ${r.item.title}. Te avisaré solo a la hora exacta.`,
+      `I removed the early reminders for ${r.item.title}. I'll only remind you at the exact time.`), { id: r.item.id, changes: { alerts: [] } });
   }
 
   // Ajustar avisos de algo existente
@@ -350,8 +411,9 @@ export function interpret(input, state, now = new Date(), ctx = {}) {
       const r = resolve(ref, state, now, ctx);
       if (r.item) {
         const alerts = [...new Set([...(replace ? [] : r.item.alerts), ...details.found.alerts])].sort((a, b) => b - a);
-        const warn = r.item.time ? '' : ' Ojo: no tiene hora, así que dime a qué hora es para poder avisarte.';
-        return say('update', `Listo. ${r.item.title}: te aviso ${alertsText(alerts, r.item, now)}.${warn}`, { id: r.item.id, changes: { alerts } });
+        const warn = r.item.time ? '' : T(' Ojo: no tiene hora, así que dime a qué hora es para poder avisarte.', " Heads up: it has no time yet, so tell me when it is and I'll be able to remind you.");
+        return say('update', T(`Listo. ${r.item.title}: te aviso ${alertsText(alerts, r.item, now)}.${warn}`,
+          `Done. ${r.item.title}: I'll remind you ${alertsText(alerts, r.item, now, true)}.${warn}`), { id: r.item.id, changes: { alerts } });
       }
       if (r.action.type === 'choose') return r.action;
       // No existe: si trae fecha u hora, se trata como algo nuevo.
@@ -369,16 +431,18 @@ export function interpret(input, state, now = new Date(), ctx = {}) {
       if (r.action) return r.action;
       const changes = {};
       const said = [];
-      if (travel) { changes.travel = travel; said.push(`${spoken(travel)} de trayecto`); }
-      if (prep) { changes.prep = prep; said.push(`${spoken(prep)} para prepararte`); }
+      if (travel) { changes.travel = travel; said.push(T(`${spoken(travel)} de trayecto`, `${spoken(travel, true)} of travel`)); }
+      if (prep) { changes.prep = prep; said.push(T(`${spoken(prep)} para prepararte`, `${spoken(prep, true)} to get ready`)); }
       const next = { ...r.item, ...changes };
       let extra = '';
       if (next.time) {
         const leave = new Date(fromKey(next.date || today, next.time) - (next.travel || 0) * 60000);
         const ready = new Date(leave - (next.prep || 0) * 60000);
-        extra = next.prep ? ` Te aviso ${atTime(toTime(ready))} para prepararte y ${atTime(toTime(leave))} para salir.` : ` Te aviso ${atTime(toTime(leave))} para salir.`;
+        extra = en
+          ? (next.prep ? ` I'll remind you ${atTime(toTime(ready), true)} to get ready and ${atTime(toTime(leave), true)} to leave.` : ` I'll remind you ${atTime(toTime(leave), true)} to leave.`)
+          : (next.prep ? ` Te aviso ${atTime(toTime(ready))} para prepararte y ${atTime(toTime(leave))} para salir.` : ` Te aviso ${atTime(toTime(leave))} para salir.`);
       }
-      return say('update', `Anotado: ${said.join(' y ')} para ${r.item.title}.${extra}`, { id: r.item.id, changes });
+      return say('update', T(`Anotado: ${said.join(' y ')} para ${r.item.title}.${extra}`, `Got it: ${said.join(' and ')} for ${r.item.title}.${extra}`), { id: r.item.id, changes });
     }
   }
 
@@ -387,7 +451,7 @@ export function interpret(input, state, now = new Date(), ctx = {}) {
   if (del && !startsCreate) {
     const r = resolve(cleanRef(norm.slice(del[0].length)), state, now, ctx, { pendingOnly: false });
     if (r.action) return r.action;
-    return say('delete', `¿Borro «${r.item.title}» (${describeWhen(r.item, today)})?`, { id: r.item.id });
+    return say('delete', T(`¿Borro «${r.item.title}» (${describeWhen(r.item, today)})?`, `Should I delete “${r.item.title}” (${describeWhen(r.item, today, true)})?`), { id: r.item.id });
   }
 
   // Marcar como hecho
@@ -396,14 +460,16 @@ export function interpret(input, state, now = new Date(), ctx = {}) {
     let ref = cleanRef(done[1]);
     const core = ref.replace(/^(?:(?:lo|la) )?(?:he )?(?:hice|hecho|termine|terminado|acabe|acabado|complete|completado|tome|tomado)\b\s*/, '');
     if (!tokens(core).length) {
-      if (!/\b(lo|la)\b/.test(ref)) return say('unknown', '¿Qué has terminado? Dímelo con su nombre.');
+      if (!/\b(lo|la)\b/.test(ref)) return say('unknown', T('¿Qué has terminado? Dímelo con su nombre.', 'What did you finish? Tell me its name.'));
       ref = '';
     }
     const r = resolve(ref, state, now, ctx);
     if (r.action) return r.action;
     const day = isRepeating(r.item) || !r.item.date || r.item.date < today ? today : r.item.date;
-    if (isDone(r.item, day)) return say('answer', `${r.item.title} ya estaba marcada como hecha.`);
-    const reply = r.item.kind === 'med' ? `Registrada la toma de ${r.item.title} ${atTime(toTime(now))}.` : `¡Hecho! Marqué ${r.item.title}.`;
+    if (isDone(r.item, day)) return say('answer', T(`${r.item.title} ya estaba marcada como hecha.`, `${r.item.title} was already checked off.`));
+    const reply = en
+      ? (r.item.kind === 'med' ? `Logged: you took ${r.item.title} ${atTime(toTime(now), true)}.` : `Done! I checked off ${r.item.title}.`)
+      : (r.item.kind === 'med' ? `Registrada la toma de ${r.item.title} ${atTime(toTime(now))}.` : `¡Hecho! Marqué ${r.item.title}.`);
     return say('done', reply, { id: r.item.id, date: day });
   }
 
@@ -429,7 +495,7 @@ export function interpret(input, state, now = new Date(), ctx = {}) {
           if (Math.abs(minutes) % 1440 === 0) {
             changes.date = addDays(item.date || today, minutes / 1440);
           } else {
-            if (!item.time) return say('unknown', `${item.title} no tiene hora. Dime a qué hora la paso, por ejemplo: «muévelo a las 5».`);
+            if (!item.time) return say('unknown', T(`${item.title} no tiene hora. Dime a qué hora la paso, por ejemplo: «muévelo a las 5».`, `${item.title} has no time. Tell me what time to move it to, for example: «muévelo a las 5».`));
             const moved = new Date(fromKey(item.date || today, item.time).getTime() + minutes * 60000);
             changes.date = toKey(moved);
             changes.time = toTime(moved);
@@ -446,21 +512,21 @@ export function interpret(input, state, now = new Date(), ctx = {}) {
         const next = { ...item, ...changes };
         if (isRepeating(item) && changes.date && !changes.repeat && !isShift && !noRepeat) {
           // Mover una repetición cambia toda la serie: se avisa.
-          return say('update', `Cambié toda la serie: ${item.title} ahora es ${describeWhen(next, today)}.`, { id: item.id, changes });
+          return say('update', T(`Cambié toda la serie: ${item.title} ahora es ${describeWhen(next, today)}.`, `I changed the whole series: ${item.title} is now ${describeWhen(next, today, true)}.`), { id: item.id, changes });
         }
-        const pastWarn = !isRepeating(next) && next.date && next.time && fromKey(next.date, next.time) < now ? ' Ojo: esa hora ya pasó.' : '';
-        return say('update', `Listo. ${item.title}: ${describeWhen(next, today)}.${pastWarn}`, { id: item.id, changes });
+        const pastWarn = !isRepeating(next) && next.date && next.time && fromKey(next.date, next.time) < now ? T(' Ojo: esa hora ya pasó.', ' Heads up: that time has already passed.') : '';
+        return say('update', T(`Listo. ${item.title}: ${describeWhen(next, today)}.${pastWarn}`, `Done. ${item.title}: ${describeWhen(next, today, true)}.${pastWarn}`), { id: item.id, changes });
       }
       if (r.action.type === 'choose') return r.action;
       if (!/^(pon|ponle)$/.test(edit[1])) return r.action;
     } else if (!/^(pon|ponle)$/.test(edit[1])) {
-      return say('unknown', 'Dime adónde lo muevo: por ejemplo «al viernes a las 5» o «30 minutos más tarde».');
+      return say('unknown', T('Dime adónde lo muevo: por ejemplo «al viernes a las 5» o «30 minutos más tarde».', 'Tell me where to move it, for example «al viernes a las 5» or «30 minutos más tarde».'));
     }
   }
 
   // ¿Pregunta que no entendí? Mejor no apuntarla como tarea.
   if (QUESTION.test(norm) && !CREATE.test(norm)) {
-    return say('unknown', 'No te he entendido. Prueba: «¿Qué tengo mañana?» o «Recuérdame llamar a mamá a las 6».');
+    return say('unknown', T('No te he entendido. Prueba: «¿Qué tengo mañana?» o «Recuérdame llamar a mamá a las 6».', "Sorry, I didn't get that. Try «¿Qué tengo mañana?» or «Recuérdame llamar a mamá a las 6»."));
   }
 
   // Crear algo nuevo (también lo que no encaje en nada: mejor apuntarlo que perderlo)
@@ -482,18 +548,21 @@ export function interpret(input, state, now = new Date(), ctx = {}) {
   }
   const details = extractDetails(createText, createNorm);
   const parsed = parseCapture(details.text.replace(/[,;]\s*$/, ''), now);
-  if (!parseCapture(details.text, now, { fill: false }).title) return say('unknown', '¿Qué quieres que apunte?');
+  if (!parseCapture(details.text, now, { fill: false }).title) return say('unknown', T('¿Qué quieres que apunte?', 'What should I note down?'));
   const title = parsed.title.replace(/(?:[,;:\s]+(?:y|e|o|con)?)+$/i, '').trim();
-  if (!title || !tokens(title).length) return say('unknown', '¿Qué quieres que apunte?');
+  if (!title || !tokens(title).length) return say('unknown', T('¿Qué quieres que apunte?', 'What should I note down?'));
   if (/\b(cita|reunion|consulta|entrevista|turno|cumpleanos)\b/.test(plain(title))) kind = 'event';
   if (/\b(pastillas?|medicacion|medicamentos?|medicina|dosis)\b/.test(plain(title))) kind = 'med';
   const item = { title, kind, date: parsed.date, time: parsed.time, repeat: parsed.repeat };
   if (details.found.alerts.length) item.alerts = [...new Set(details.found.alerts)].sort((a, b) => b - a);
   if (details.found.travel) item.travel = details.found.travel;
   if (details.found.prep) item.prep = details.found.prep;
-  const whenText = describeWhen({ ...item, repeat: item.repeat }, today);
-  const alertNote = item.time ? ` Te aviso ${alertsText(item.alerts || state.settings?.defaultAlerts || [], item, now)}.` : '';
-  const travelNote = item.travel ? ` Con ${spoken(item.travel)} de trayecto.` : '';
-  const pastWarn = item.date && item.time && item.repeat === 'none' && fromKey(item.date, item.time) < now ? ' Ojo: esa hora ya pasó.' : '';
-  return say('create', `Apuntado: ${title}, ${whenText}.${alertNote}${travelNote}${pastWarn}`, { item });
+  const whenText = describeWhen({ ...item, repeat: item.repeat }, today, en);
+  const alerts = item.alerts || state.settings?.defaultAlerts || [];
+  const alertNote = item.time ? T(` Te aviso ${alertsText(alerts, item, now)}.`, ` I'll remind you ${alertsText(alerts, item, now, true)}.`) : '';
+  const travelNote = item.travel ? T(` Con ${spoken(item.travel)} de trayecto.`, ` With ${spoken(item.travel, true)} of travel.`) : '';
+  const pastWarn = item.date && item.time && item.repeat === 'none' && fromKey(item.date, item.time) < now ? T(' Ojo: esa hora ya pasó.', ' Heads up: that time has already passed.') : '';
+  // `explicit`: se pidió apuntar («recuérdame…», «tengo…»). Si no, en manos libres se confirma antes.
+  const explicit = !!verb || !!lead || /^(?:avisame|avisarme|alertame)\b/.test(norm);
+  return say('create', T(`Apuntado: ${title}, ${whenText}.${alertNote}${travelNote}${pastWarn}`, `Noted: ${title}, ${whenText}.${alertNote}${travelNote}${pastWarn}`), { item, explicit });
 }

@@ -46,3 +46,17 @@ test('las órdenes del estilo que pide el prompt las entienden las reglas', () =
   assert.deepEqual(said('avísame 30 minutos antes de informe').changes.alerts, [30, 0]);
   assert.equal(said('estoy bloqueado').type, 'stuck');
 });
+
+test('conversación y traducción con OpenJarvis', async () => {
+  const { chatRequest, translateRequest, cleanFree } = await import('../js/lib/jarvis.js');
+  const chat = chatRequest('¿qué opinas?', 'qwen3.5:2b', 'en', [{ role: 'user', content: 'hola' }]);
+  assert.equal(chat.messages[0].role, 'system');
+  assert.match(chat.messages[0].content, /ALWAYS reply in natural, friendly spoken ENGLISH/);
+  assert.match(chat.messages.at(-1).content, /\(Answer in English\.\)$/);
+  assert.equal(chat.messages.length, 3);
+  assert.equal(chatRequest('hola', 'm', 'es').messages.at(-1).content, 'hola');
+  assert.match(translateRequest('pasado mañana', 'm').messages[0].content, /day after tomorrow/);
+  assert.equal(cleanFree('<think>hmm</think>\n"Translation: I\'m swamped."'), "I'm swamped.");
+  assert.equal(cleanFree('**Sure!** Let\'s go.'), "Sure! Let's go.");
+  assert.equal(cleanFree(''), '');
+});

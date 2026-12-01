@@ -28,6 +28,51 @@ export const rewriteRequest = (text, model) => ({
   messages: [{ role: 'system', content: REWRITE_PROMPT }, { role: 'user', content: text }],
 });
 
+// Traducción de respaldo cuando el navegador no trae traductor. El modelo pequeño confunde a veces
+// expresiones («pasado mañana»), por eso se le recuerdan y la app la marca como aproximada.
+export const TRANSLATE_PROMPT = `Translate the user's message from Spanish into natural, fluent, conversational English.
+Keep the meaning, tone, slang and context. Keep names as they are. "Pasado mañana" means "the day after tomorrow". "Que no se me olvide…" means "I mustn't forget to…". "Estoy hasta arriba" means "I'm swamped".
+Do not answer the message and do not explain: output only the English translation.`;
+
+export const translateRequest = (text, model) => ({
+  model,
+  temperature: 0,
+  max_tokens: 160,
+  stream: false,
+  messages: [{ role: 'system', content: TRANSLATE_PROMPT }, { role: 'user', content: text }],
+});
+
+// Conversación cuando lo que dices no es una orden de la agenda.
+export const chatPrompt = (lang) => `You are KYRO, a warm, quick and down-to-earth personal assistant for someone with ADHD. The user talks to you in Spanish.
+${lang === 'en' ? 'ALWAYS reply in natural, friendly spoken ENGLISH, even though the user writes in Spanish.' : 'Responde siempre en español natural y cercano.'}
+Use one to three short sentences, with no lists and no markdown.
+You can only talk. You cannot browse, book, call, buy or look anything up, and you cannot see or change their agenda: never say you did or will do any of that. If they want to note or change something, tell them to say it like «recuérdame…» or «mueve…».
+Never invent facts about their schedule. If you don't know, say so briefly.`;
+
+// El modelo pequeño tiende a contestar en el idioma del usuario: se le recuerda junto a la frase.
+export const chatRequest = (text, model, lang, history = []) => ({
+  model,
+  temperature: 0.5,
+  max_tokens: 140,
+  stream: false,
+  messages: [
+    { role: 'system', content: chatPrompt(lang) },
+    ...history.slice(-6),
+    { role: 'user', content: lang === 'en' ? `${text}\n\n(Answer in English.)` : text },
+  ],
+});
+
+/** Texto libre del modelo: sin bloques de pensamiento, comillas que lo envuelvan ni markdown. Vacío si no sirve. */
+export function cleanFree(raw, max = 500) {
+  const unquote = (s) => s.trim().replace(/^["'«“]+(.*?)["'»”]*$/, '$1').trim();
+  const text = unquote(unquote(String(raw ?? '')
+    .replace(/<think>[\s\S]*?<\/think>/g, '')
+    .replace(/[*_#`]/g, '')
+    .replace(/\s+/g, ' '))
+    .replace(/^(?:translation|english|traducci[oó]n|respuesta|kyro)\s*:\s*/i, ''));
+  return text.length >= 1 && text.length <= max ? text : (text.length > max ? `${text.slice(0, max - 1)}…` : '');
+}
+
 /** Se queda con la primera línea útil, sin comillas, prefijos ni punto final. Vacío si no sirve. */
 export function cleanRewrite(raw) {
   const line = String(raw ?? '')

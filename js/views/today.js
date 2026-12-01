@@ -8,7 +8,7 @@ import { eventRow, remoteBanner, reconnectBanner, mailCard } from './google.js';
 import { itemRow, section } from './common.js';
 import { notificationsState, unlockAudio, chime } from '../alarms.js';
 import { greetingParts } from '../lib/greeting.js';
-import { speak, openAssistant } from '../voice.js';
+import { speak, openAssistant, replyLang } from '../voice.js';
 
 export async function enableAlerts() {
   unlockAudio();
@@ -114,6 +114,7 @@ export function todayGreeting(date = new Date()) {
     carried: carriedOver(state.items, key).length,
     next: up ? { title: up.item.title, time: up.item.time, minutes: Math.ceil((up.start - date.getTime()) / 60000) } : null,
     tomorrow: itemsOn(state.items, addDays(key, 1)).length,
+    lang: replyLang(),
   });
 }
 
@@ -136,7 +137,7 @@ export function greetingBack() {
 function greetingCard(rerender) {
   if (!greetingOn()) return null;
   const [hello, ...rest] = todayGreeting();
-  return h('section', { class: 'greet', 'aria-label': 'Saludo del asistente' },
+  return h('section', { class: 'greet', 'aria-label': 'Saludo del asistente', lang: replyLang() },
     h('p', { class: 'greet-hello' }, hello),
     rest.length > 0 && h('p', { class: 'greet-text' }, rest.join(' ')),
     h('div', { class: 'row' },

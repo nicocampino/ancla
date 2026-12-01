@@ -1,5 +1,5 @@
 // Asistente de voz: escucha, interpreta en el dispositivo, actúa y responde hablando.
-import { state, saveItem, newItem, removeFrom, setDone } from './store.js';
+import { state, commit, saveItem, newItem, removeFrom, setDone } from './store.js';
 import { interpret, HELP, itemLabel, describeWhen } from './lib/assistant.js';
 import { h, button, openDialog, toast } from './dom.js';
 import { toKey } from './lib/dates.js';
@@ -8,12 +8,24 @@ import { startFocus } from './views/focus.js';
 import { unstuck } from './views/today.js';
 import { editItem } from './views/editor.js';
 import { active, tokenValid, linked, fetchMail, syncAll, calendarEvents, reconnect } from './google.js';
-import { jarvisOn, rewriteWithJarvis } from './jarvis.js';
+import { jarvisOn, rewriteWithJarvis, chatWithJarvis } from './jarvis.js';
 import { salute, cleanName } from './lib/greeting.js';
+import { controlCommand, guessLanguage } from './lib/wake.js';
+import { plain } from './lib/parser.js';
+import { translateToEnglish } from './translate.js';
 
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 const ctx = { lastId: null };
 const messages = [];
+
+// Idioma en que responde el asistente: inglés salvo que pidas español.
+export const replyLang = () => (state.settings.replyLang === 'es' ? 'es' : 'en');
+const t = (es, en) => (replyLang() === 'en' ? en : es);
+
+// Avisos para el modo manos libres y la interfaz: 'speaking', 'message', 'thinking', 'blocked', 'sleep'.
+export const voiceEvents = new EventTarget();
+const emit = (type, detail) => voiceEvents.dispatchEvent(new CustomEvent(type, { detail }));
+export const lastMessages = (n = 3) => messages.slice(-n);
 let panel = null;
 let recognition = null;
 let listenTimer = null;
@@ -76,7 +88,8 @@ export const ERRORS = {
 
 // ---------- Voz de respuesta ----------
 
-const speechLang = () => {
+// Idioma del dictado: siempre español (es lo que hablas).
+export const speechLang = () => {
   const lang = navigator.language || 'es-ES';
   return /^es\b/i.test(lang) ? lang : 'es-ES';
 };
@@ -84,7 +97,29 @@ const speechLang = () => {
 window.speechSynthesis?.getVoices?.();
 window.speechSynthesis?.addEventListener?.('voiceschanged', () => {});
 
-export function pickVoice() {
+// Voces de broma de macOS («Bubbles», «Zarvox»…): no sirven para conversar.
+const NOVELTY = /^(albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox)\b/i;
+// Voces antiguas o caricaturescas: solo si no hay otra.
+const ROBOTIC = /^(fred|junior|kathy|ralph|eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley)\b/i;
+
+export const englishVoices = () => (window.speechSynthesis?.getVoices?.() || [])
+  .filter((v) => /^en([-_]|$)/i.test(v.lang) && !NOVELTY.test(v.name));
+
+// Voz inglesa más natural disponible: la elegida en ajustes, o las «Premium/Mejorada/Natural» primero.
+function bestEnglish() {
+  const english = englishVoices();
+  const chosen = state.settings.enVoice && english.find((v) => v.name === state.settings.enVoice);
+  if (chosen) return chosen;
+  const score = (v) => (/premium|enhanced|mejorada|natural|neural|siri/i.test(v.name) ? 6 : 0)
+    + (/^google us english/i.test(v.name) ? 4 : 0)
+    + (/^en[-_]us/i.test(v.lang) ? 2 : /^en[-_]gb/i.test(v.lang) ? 1 : 0)
+    + (/^(samantha|ava|zoe|evan|nathan|allison|susan|tom|daniel|serena|jamie|karen|moira)\b/i.test(v.name) ? 2 : 0)
+    - (ROBOTIC.test(v.name) ? 5 : 0);
+  return [...english].sort((a, b) => score(b) - score(a))[0] || null;
+}
+
+export function pickVoice(lang = 'es') {
+  if (lang === 'en') return bestEnglish();
   const all = window.speechSynthesis?.getVoices?.() || [];
   const spanish = all.filter((v) => /^es/i.test(v.lang));
   const want = speechLang().toLowerCase().replace('_', '-');
@@ -92,18 +127,60 @@ export function pickVoice() {
     || spanish.find((v) => /^es[-_]es/i.test(v.lang)) || spanish[0] || null;
 }
 
-export function speak(text, force = false) {
-  if ((!state.settings.voiceReplies && !force) || !window.speechSynthesis || !text) return;
+let speaking = false;
+let speakGen = 0;
+let blocked = null; // lo que no se pudo decir porque el navegador pide antes un toque
+
+export const speakingNow = () => speaking;
+export const voiceBlocked = () => !!blocked;
+
+const setSpeaking = (on) => { if (speaking !== on) { speaking = on; emit('speaking', on); } };
+
+/** Corta lo que esté diciendo. */
+export function stopSpeaking() {
+  speakGen += 1;
+  try { speechSynthesis.cancel(); } catch { /* nada */ }
+  setSpeaking(false);
+}
+
+export function speak(text, force = false, lang = replyLang()) {
+  if ((!state.settings.voiceReplies && !force) || !window.speechSynthesis || !text) return false;
   try {
     speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text.replace(/[«»]/g, ''));
-    const voice = pickVoice();
-    utterance.lang = voice?.lang || speechLang();
+    const utterance = new SpeechSynthesisUtterance(text.replace(/[«»“”]/g, ''));
+    const voice = pickVoice(lang);
+    utterance.lang = voice?.lang || (lang === 'en' ? 'en-US' : speechLang());
     if (voice) utterance.voice = voice;
-    utterance.rate = 1.05;
+    utterance.rate = lang === 'en' ? 1 : 1.05;
+    // Cada frase lleva su número: los avisos de una frase cortada no deben afectar a la siguiente.
+    const gen = ++speakGen;
+    const mine = () => gen === speakGen;
+    let started = false;
+    utterance.onstart = () => { if (!mine()) return; started = true; if (blocked) { blocked = null; emit('blocked', false); } setSpeaking(true); };
+    utterance.onend = () => { if (mine()) setSpeaking(false); };
+    utterance.onerror = (event) => {
+      if (!mine()) return;
+      setSpeaking(false);
+      if (event.error === 'not-allowed') { blocked = { text, lang }; emit('blocked', true); }
+    };
     speechSynthesis.speak(utterance);
     diag.spokeAt = Date.now();
-  } catch { /* sin voz: la respuesta sigue escrita */ }
+    // Safari no avisa cuando no deja hablar: si no empieza en unos segundos, se guarda para el siguiente toque.
+    setTimeout(() => {
+      if (mine() && !started && !speechSynthesis.speaking) { try { speechSynthesis.cancel(); } catch { /* nada */ } blocked = { text, lang }; emit('blocked', true); }
+    }, 4000);
+    return true;
+  } catch { return false; }
+}
+
+/** Dice lo que quedó bloqueado. Llamar desde un toque que no sea el micrófono. */
+export function replayBlocked() {
+  if (!blocked) return false;
+  const { text, lang } = blocked;
+  blocked = null;
+  emit('blocked', false);
+  speak(text, true, lang);
+  return true;
 }
 
 // En iPhone la primera frase hablada tiene que salir de un toque.
@@ -214,24 +291,65 @@ function setStatus(text) {
 function renderLog() {
   if (!panel) return;
   panel.log.replaceChildren(...messages.slice(-8).map((m) => h('div', { class: `bubble ${m.who}` },
-    h('p', null, m.text),
-    m.actions?.length > 0 && h('div', { class: 'row' }, m.actions.map((a) => button(a.label, () => {
-      if (!a.keep) m.actions = null; // cada botón sirve una sola vez
-      renderLog();
-      a.fn();
-    }, a.cls || 'chip'))))));
+    h('p', { lang: m.who === 'bot' ? replyLang() : 'es' }, m.text),
+    m.en && h('p', { class: 'bubble-en', lang: 'en' }, `EN · ${m.en}`, m.engine === 'jarvis' ? ' (aprox.)' : ''),
+    m.actions?.length > 0 && h('div', { class: 'row' }, m.actions.map((a, i) => button(a.label, () => runAction(m, i), a.cls || 'chip'))))));
   panel.log.scrollTop = panel.log.scrollHeight;
 }
 
-function add(who, text, actions) {
-  messages.push({ who, text, actions });
-  if (messages.length > 30) messages.splice(0, messages.length - 30);
+function runAction(m, i) {
+  const a = m.actions?.[i];
+  if (!a) return;
+  if (!a.keep) m.actions = null; // cada botón sirve una sola vez
   renderLog();
+  emit('message');
+  a.fn();
 }
 
-function reply(text, actions) {
-  add('bot', text, actions);
+function add(who, text, actions, extra = {}) {
+  const message = { who, text, actions, at: Date.now(), ...extra };
+  messages.push(message);
+  if (messages.length > 30) messages.splice(0, messages.length - 30);
+  renderLog();
+  emit('message');
+  return message;
+}
+
+function reply(text, actions, extra) {
+  add('bot', text, actions, extra);
   speak(text);
+}
+
+// Traduce al inglés lo que has dicho, sin esperar: la respuesta no depende de la traducción.
+function translateMine(message) {
+  if (state.settings.translate === false || guessLanguage(message.text) === 'en') return;
+  translateToEnglish(message.text).then((result) => {
+    if (result?.text && result.engine !== 'none') Object.assign(message, { en: result.text, engine: result.engine });
+    else if (!result) message.noTranslator = true;
+    renderLog();
+    emit('message');
+  }).catch(() => { message.noTranslator = true; emit('message'); });
+}
+
+// Responder a una pregunta pendiente con la voz: «sí», «no», «el segundo»…
+const YES = /^(?:si|vale|hazlo|claro|correcto|eso es|adelante|confirmo|confirmado|dale|venga|ok|okay|okey|yes|yeah|sure|perfecto|borralo|apuntalo)\b/;
+const NO = /^(?:no|nop|cancela|cancelar|dejalo|mejor no|nada|olvidalo|no lo hagas)\b/;
+const ORDINALS = [/^(?:el |la )?(?:primer[oa]?|uno|una|1)\b/, /^(?:el |la )?(?:segund[oa]|dos|2)\b/, /^(?:el |la )?(?:tercer[oa]?|tres|3)\b/, /^(?:el |la )?(?:cuart[oa]|cuatro|4)\b/];
+
+function answerPending(text) {
+  const asked = [...messages].reverse().find((m) => m.who === 'bot');
+  if (!asked?.ask || !asked.actions?.length || Date.now() - asked.at > 120000) return false;
+  const n = plain(text).replace(/[¿?¡!.,]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (asked.ask === 'confirm') {
+    if (YES.test(n)) { runAction(asked, 0); return true; }
+    if (NO.test(n)) { runAction(asked, asked.actions.length - 1); return true; }
+  }
+  if (asked.ask === 'choose') {
+    const index = /^(?:el |la )?ultim[oa]\b/.test(n) ? asked.actions.length - 1 : ORDINALS.findIndex((re) => re.test(n));
+    if (index >= 0 && asked.actions[index]) { runAction(asked, index); return true; }
+    if (NO.test(n)) { asked.actions = null; reply(t('Vale, lo dejo.', "Okay, I'll leave it.")); return true; }
+  }
+  return false;
 }
 
 function undoable(label, undo) {
@@ -243,19 +361,27 @@ function undoable(label, undo) {
 function runUndo(entry) {
   const list = ctx.history || [];
   const target = entry || list.at(-1);
-  if (!target || !list.includes(target)) return reply('No hay nada que deshacer.');
+  if (!target || !list.includes(target)) return reply(t('No hay nada que deshacer.', "There's nothing to undo."));
   ctx.history = list.filter((e) => e !== target);
   target.undo();
-  reply(`Deshecho: ${target.label}.`);
+  reply(t(`Deshecho: ${target.label}.`, 'Done, I undid that.'));
 }
 
 const findItem = (id) => state.items.find((i) => i.id === id);
 const editAction = (id) => ({ label: 'Editar', fn: () => { const item = findItem(id); closeAssistant(); if (item) editItem(item); } });
 
-function perform(action, text) {
+function perform(action, text, opts = {}) {
   const today = toKey(new Date());
+  const en = replyLang() === 'en';
   switch (action.type) {
     case 'create': {
+      // En manos libres, lo que no se pidió apuntar puede ser una conversación de fondo: se pregunta antes.
+      if (opts.source === 'handsfree' && !action.explicit && !opts.confirmed) {
+        return reply(t(`¿Lo apunto: «${action.item.title}», ${describeWhen(action.item, today)}?`, `Should I note down “${action.item.title}”, ${describeWhen(action.item, today, true)}?`), [
+          { label: 'Sí, apúntalo', cls: 'chip primary', fn: () => perform(action, text, { ...opts, confirmed: true }) },
+          { label: 'No', fn: () => reply(t('Vale, no lo apunto.', "Okay, I won't note it.")) },
+        ], { ask: 'confirm' });
+      }
       const item = newItem({ ...action.item });
       saveItem(item);
       ctx.lastId = item.id;
@@ -263,7 +389,7 @@ function perform(action, text) {
     }
     case 'update': {
       const old = findItem(action.id);
-      if (!old) return reply('Eso ya no existe.');
+      if (!old) return reply(t('Eso ya no existe.', "That doesn't exist anymore."));
       const before = structuredClone(old);
       saveItem({ ...old, ...action.changes });
       ctx.lastId = action.id;
@@ -282,14 +408,14 @@ function perform(action, text) {
         { label: 'Sí, bórralo', cls: 'chip danger', fn: () => {
           const restore = removeFrom('items', action.id);
           ctx.lastId = null;
-          reply(`Borrado: ${title}.`, [undoable(`borrar «${title}»`, restore)]);
+          reply(t(`Borrado: ${title}.`, `Deleted: ${title}.`), [undoable(`borrar «${title}»`, restore)]);
         } },
-        { label: 'No', fn: () => reply('Vale, no lo borro.') },
-      ]);
+        { label: 'No', fn: () => reply(t('Vale, no lo borro.', "Okay, I won't delete it.")) },
+      ], { ask: 'confirm' });
     }
     case 'choose':
       return reply(action.reply, action.candidates.map(findItem).filter(Boolean)
-        .map((item) => ({ label: itemLabel(item, today), fn: () => handle(text, item.id) })));
+        .map((item) => ({ label: itemLabel(item, today, en), fn: () => handle(text, item.id, opts) })), { ask: 'choose' });
     case 'focus':
       speak(action.reply);
       closeAssistant();
@@ -303,19 +429,20 @@ function perform(action, text) {
     case 'undo':
       return runUndo();
     case 'mail':
-      if (!active('gmail')) return reply('Gmail no está conectado. Puedes conectarlo en Más → Google.', [{ label: 'Abrir Google', fn: () => { closeAssistant(); location.hash = '#/google'; } }]);
-      if (!tokenValid()) return reply('Tengo que renovar el acceso a Google. Toca reconectar y vuelve a preguntarme.', [{ label: 'Reconectar', fn: reconnect }]);
-      add('bot', 'Mirando tu correo…');
+      if (!active('gmail')) return reply(t('Gmail no está conectado. Puedes conectarlo en Más → Google.', "Gmail isn't connected. You can connect it in Más → Google."), [{ label: 'Abrir Google', fn: () => { closeAssistant(); location.hash = '#/google'; } }]);
+      if (!tokenValid()) return reply(t('Tengo que renovar el acceso a Google. Toca reconectar y vuelve a preguntarme.', 'I need to renew access to Google. Tap reconnect and ask me again.'), [{ label: 'Reconectar', fn: reconnect }]);
+      add('bot', t('Mirando tu correo…', 'Checking your email…'));
       fetchMail().then((list) => {
-        if (!list.length) return reply('No tienes correos importantes sin leer. 🙌');
+        if (!list.length) return reply(t('No tienes correos importantes sin leer. 🙌', 'No unread important emails. 🙌'));
         const top = list.slice(0, 3).map((m) => `${m.from}: ${m.subject}`).join('; ');
-        return reply(`Tienes ${list.length === 1 ? 'un correo importante' : `${list.length} correos importantes`} sin leer. ${top}.`, [{ label: 'Ver correos', fn: () => { closeAssistant(); location.hash = '#/correo'; } }]);
-      }).catch(() => reply('No pude leer el correo ahora. Comprueba la conexión.'));
+        return reply(t(`Tienes ${list.length === 1 ? 'un correo importante' : `${list.length} correos importantes`} sin leer. ${top}.`,
+          `You have ${list.length === 1 ? 'one important email' : `${list.length} important emails`} unread. ${top}.`), [{ label: 'Ver correos', fn: () => { closeAssistant(); location.hash = '#/correo'; } }]);
+      }).catch(() => reply(t('No pude leer el correo ahora. Comprueba la conexión.', "I couldn't read your email right now. Check your connection.")));
       return undefined;
     case 'sync':
-      if (!linked()) return reply('Google no está conectado. Puedes conectarlo en Más → Google.');
-      if (!tokenValid()) return reply('Tengo que renovar el acceso a Google.', [{ label: 'Reconectar', fn: reconnect }]);
-      syncAll().then(() => reply('Listo, todo sincronizado con Google.'));
+      if (!linked()) return reply(t('Google no está conectado. Puedes conectarlo en Más → Google.', "Google isn't connected. You can connect it in Más → Google."));
+      if (!tokenValid()) return reply(t('Tengo que renovar el acceso a Google.', 'I need to renew access to Google.'), [{ label: 'Reconectar', fn: reconnect }]);
+      syncAll().then(() => reply(t('Listo, todo sincronizado con Google.', 'Done, everything is synced with Google.')));
       return undefined;
     case 'help':
       if (panel) panel.examples.open = true;
@@ -326,54 +453,94 @@ function perform(action, text) {
   }
 }
 
-const understand = (text, forceId) => interpret(text, state, new Date(), { lastId: ctx.lastId, forceId, events: calendarEvents() });
+const understand = (text, forceId) => interpret(text, state, new Date(), { lastId: ctx.lastId, forceId, events: calendarEvents(), lang: replyLang() });
 
-export function handle(text, forceId) {
+// Órdenes sobre la propia conversación: idioma, traducción, callar, dejar de escuchar.
+function runControl(control) {
+  if (control.type === 'stop') { stopSpeaking(); return; }
+  if (control.type === 'sleep') { emit('sleep'); reply(t('Vale, dejo de escuchar. Toca la burbuja cuando me necesites.', "Okay, I'll stop listening. Tap the bubble when you need me.")); return; }
+  if (control.type === 'lang') {
+    commit((s) => { s.settings.replyLang = control.lang; });
+    reply(control.lang === 'en' ? "Sure, I'll answer in English from now on." : 'Claro, a partir de ahora te respondo en español.');
+    return;
+  }
+  if (control.type === 'translate') {
+    commit((s) => { s.settings.translate = control.on; });
+    reply(control.on ? t('Vale, vuelvo a traducir al inglés lo que dices.', "Okay, I'll translate what you say into English again.")
+      : t('Vale, dejo de traducir lo que dices.', "Okay, I'll stop translating what you say."));
+  }
+}
+
+/**
+ * Atiende una frase: la apunta en la conversación, la traduce y la ejecuta.
+ * `opts.source === 'handsfree'`: llegó sin tocar nada (manos libres).
+ */
+export function handle(text, forceId, opts = {}) {
   const clean = String(text || '').trim();
   if (!clean) return;
-  if (!forceId) add('me', clean);
+  if (!forceId) {
+    translateMine(add('me', clean));
+    if (answerPending(clean)) return;
+    const control = controlCommand(clean);
+    if (control) { runControl(control); return; }
+  }
   try {
     const result = understand(clean, forceId);
-    if (result.type === 'unknown' && !forceId && jarvisOn()) return askJarvis(clean, result);
-    perform(result, clean);
+    if (result.type === 'unknown' && !forceId && jarvisOn()) { askJarvis(clean, result, opts); return; }
+    perform(result, clean, opts);
   } catch (error) {
     console.error(error);
-    reply('Algo falló al entender eso. Prueba a decirlo de otra forma.');
+    reply(t('Algo falló al entender eso. Prueba a decirlo de otra forma.', 'Something went wrong understanding that. Try saying it another way.'));
   }
-  return undefined;
 }
 
 const CHANGES = ['create', 'update', 'done'];
 
 // Qué haría exactamente, para poder ver el error antes de aceptarlo.
 function preview(result) {
-  if (result.type === 'create') return `Apuntaría «${result.item.title}», ${describeWhen(result.item, toKey(new Date()))}.`;
+  const today = toKey(new Date());
+  if (replyLang() === 'en') {
+    if (result.type === 'create') return `I'd note “${result.item.title}”, ${describeWhen(result.item, today, true)}.`;
+    if (result.type === 'done') return `I'd check off “${findItem(result.id)?.title || 'that task'}”.`;
+    return `It would end up like this: ${result.reply.replace(/^(Done\.|Got it:)\s*/, '')}`;
+  }
+  if (result.type === 'create') return `Apuntaría «${result.item.title}», ${describeWhen(result.item, today)}.`;
   if (result.type === 'done') return `Marcaría como hecha «${findItem(result.id)?.title || 'esa tarea'}».`;
   return `Quedaría así: ${result.reply.replace(/^(Listo\.|Anotado:)\s*/, '')}`;
 }
 
+// Lo último hablado, para que OpenJarvis siga el hilo de la conversación.
+const chatHistory = () => messages.slice(-7, -1).filter((m) => m.text)
+  .map((m) => ({ role: m.who === 'me' ? 'user' : 'assistant', content: m.text }));
+
 // Si las reglas no entienden, OpenJarvis reescribe la frase y se enseña antes de hacer nada:
 // el modelo pequeño se equivoca a veces y un aviso mal puesto es peor que ninguno.
-function askJarvis(clean, fallback) {
-  add('bot', 'No lo entendí a la primera. Se lo pregunto a OpenJarvis en tu ordenador…');
+// Si no es una orden, OpenJarvis contesta como conversación.
+function askJarvis(clean, fallback, opts = {}) {
   setStatus('Pensando con OpenJarvis…');
-  rewriteWithJarvis(clean).then((rewritten) => {
-    setStatus('');
+  emit('thinking', true);
+  const done = () => { setStatus(''); emit('thinking', false); };
+  rewriteWithJarvis(clean).then(async (rewritten) => {
     const result = rewritten ? understand(rewritten) : null;
-    if (!result || result.type === 'unknown') return reply(`OpenJarvis tampoco lo tiene claro. ${fallback.reply}`);
+    if (!result || result.type === 'unknown') {
+      const answer = await chatWithJarvis(clean, replyLang(), chatHistory());
+      done();
+      return reply(answer || fallback.reply, null, { from: 'jarvis' });
+    }
+    done();
     // Preguntas, ayuda y lo que ya pide su propia confirmación no cambian nada todavía.
     if (!CHANGES.includes(result.type)) {
-      add('bot', `OpenJarvis lo entendió como: «${rewritten}».`);
-      return perform(result, rewritten);
+      add('bot', t(`OpenJarvis lo entendió como: «${rewritten}».`, `OpenJarvis understood it as: “${rewritten}”.`));
+      return perform(result, rewritten, { ...opts, confirmed: true });
     }
-    return reply(`Con ayuda de OpenJarvis entendí: «${rewritten}». ${preview(result)} ¿Lo hago así?`, [
+    return reply(t(`Con ayuda de OpenJarvis entendí: «${rewritten}». ${preview(result)} ¿Lo hago así?`, `With OpenJarvis's help I understood: “${rewritten}”. ${preview(result)} Should I go ahead?`), [
       { label: 'Sí, hazlo', cls: 'chip primary', fn: () => {
-        try { perform(understand(rewritten), rewritten); } catch (error) { console.error(error); reply('Algo falló. Prueba a decirlo de otra forma.'); }
+        try { perform(understand(rewritten), rewritten, { ...opts, confirmed: true }); } catch (error) { console.error(error); reply(t('Algo falló. Prueba a decirlo de otra forma.', 'Something went wrong. Try saying it another way.')); }
       } },
-      { label: 'No', fn: () => reply('Vale, no hago nada. Prueba a decirlo de otra forma o apúntalo a mano.') },
-    ]);
+      { label: 'No', fn: () => reply(t('Vale, no hago nada. Prueba a decirlo de otra forma o apúntalo a mano.', "Okay, I won't do anything. Try saying it another way, or add it by hand.")) },
+    ], { ask: 'confirm' });
   }).catch((error) => {
-    setStatus('');
+    done();
     reply(`${fallback.reply} (${error.message})`);
   });
 }
@@ -457,7 +624,7 @@ export function openAssistant({ listen = true } = {}) {
     });
     if (!messages.length) {
       const name = cleanName(state.settings.name);
-      add('bot', `${salute(new Date())}${name ? `, ${name}` : ''}. Toca «Hablar» y dime qué quieres apuntar o cambiar.`);
+      add('bot', `${salute(new Date(), replyLang() === 'en')}${name ? `, ${name}` : ''}. ${t('Toca «Hablar» y dime qué quieres apuntar o cambiar.', 'Tap «Hablar» and tell me what to note down or change.')}`);
     }
     else renderLog();
   }

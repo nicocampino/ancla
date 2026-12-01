@@ -31,6 +31,16 @@ test('día vacío, día terminado y adelanto de mañana por la noche', () => {
   assert.equal(greetingText({ date: at(10), pending: 0, done: 3, carried: 0, next: null, tomorrow: 2 }), 'Buenos días. Ya has hecho todo lo de hoy.');
 });
 
+test('saludo en inglés', () => {
+  assert.equal(salute(at(9), true), 'Good morning');
+  assert.equal(salute(at(13), true), 'Good afternoon');
+  assert.equal(salute(at(22), true), 'Good evening');
+  assert.equal(greetingText({ date: at(9), name: 'Ana', pending: 4, done: 1, carried: 1, next: { title: 'Dentista', time: '09:20', minutes: 20 }, lang: 'en' }),
+    'Good morning, Ana. You have 4 things left today. Next up: “Dentista” at 9:20 AM, in 20 minutes. One thing from earlier days is waiting for a decision, no rush.');
+  assert.equal(greetingText({ date: at(22), pending: 0, done: 2, carried: 0, next: null, tomorrow: 1, lang: 'en' }),
+    "Good evening. You've done everything for today. Tomorrow you have one thing.");
+});
+
 test('el nombre se limpia y se recorta', () => {
   assert.equal(cleanName(' Nico   Pérez '), 'Nico Pérez');
   assert.equal(cleanName('x'.repeat(50)).length, 30);

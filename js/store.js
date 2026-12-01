@@ -11,7 +11,11 @@ const defaults = () => ({
   checklists: [{ id: uid(), name: 'Antes de salir', items: ['Llaves', 'Cartera', 'Teléfono', 'Medicación (si toca)'].map((text) => ({ id: uid(), text, checked: false })) }],
   plans: [], places: [], timeLog: [], focus: null, priorities: {},
   acks: {}, snoozes: {}, lastReview: null, lastBackup: null,
-  settings: { sound: true, voiceReplies: true, defaultAlerts: [60, 10], welcomed: false, greet: true, greetAloud: true, name: '' },
+  settings: {
+    sound: true, voiceReplies: true, defaultAlerts: [60, 10], welcomed: false, greet: true, greetAloud: true, name: '',
+    // Manos libres: escuchar al abrir, despertar con «Oye KYRO», responder en inglés y traducir lo que dices.
+    handsfree: true, wake: true, replyLang: 'en', translate: true, enVoice: '',
+  },
 });
 
 // Acepta datos antiguos o incompletos sin romper la app.

@@ -11,7 +11,8 @@ import { renderRoutines } from './views/routines.js';
 import { renderFocus, tickFocus } from './views/focus.js';
 import { renderMore, renderAssistantHelp, renderLists, renderPlaces, renderPlans, renderReview, renderSettings } from './views/more.js';
 import { renderGuide } from './views/guide.js';
-import { openAssistant, unlockSpeech, renderVoiceSetup, speak } from './voice.js';
+import { openAssistant, unlockSpeech, renderVoiceSetup, speak, voiceBlocked, replayBlocked } from './voice.js';
+import { startHandsfree, micButton } from './handsfree.js';
 import { consumeRedirect, startGoogle, onGoogleChange } from './google.js';
 import { renderGoogle, renderMail } from './views/google.js';
 import { renderJarvis } from './views/jarvis.js';
@@ -103,12 +104,15 @@ function setupCapture() {
 const busy = () => document.querySelector('dialog[open]') || main.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
 
 setupCapture();
-document.getElementById('voice-button').addEventListener('click', () => openAssistant());
+// Con manos libres, el micrófono de la barra empieza o pausa la escucha; si no, abre el asistente.
+document.getElementById('voice-button').addEventListener('click', () => { if (!micButton()) openAssistant(); });
 subscribe(() => { render(); if (store.saveFailed) toast('⚠️ No se pudo guardar. Libera espacio y guarda una copia.'); });
 window.addEventListener('hashchange', () => { render(); main.focus({ preventScroll: true }); });
 // El saludo se dice en voz alta con el primer toque (antes, el navegador no deja hablar).
 // Nunca si ese toque es el micrófono (en iPhone impediría escuchar) ni sobre una ventana abierta (un aviso).
 const sayGreeting = (e) => {
+  // Una respuesta que el navegador no dejó decir (faltaba un toque) se dice ahora.
+  if (voiceBlocked() && !e.target?.closest?.('[data-voice]')) { replayBlocked(); skipGreetingVoice(); return; }
   if (e.target?.closest?.('[data-voice], [data-quiet]') || document.querySelector('dialog[open]')) { skipGreetingVoice(); return; }
   const text = greetingToSpeak();
   if (text) speak(text, true);
@@ -130,6 +134,7 @@ document.addEventListener('keydown', unlockOnce, true);
 
 render();
 checkAlarms();
+startHandsfree();
 if (googleReturn && !googleReturn.silent) {
   toast(googleReturn.ok ? '✅ Google conectado. Sincronizando…'
     : googleReturn.error === 'access_denied' ? 'No se dio permiso. Puedes intentarlo otra vez cuando quieras.'

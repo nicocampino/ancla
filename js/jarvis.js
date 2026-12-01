@@ -1,6 +1,6 @@
 // Conexión con OpenJarvis en este ordenador. Los ajustes (y la clave) se quedan en este navegador:
 // no van a la copia de Drive ni a ningún otro sitio.
-import { normalizeSettings, rewriteRequest, cleanRewrite, readCompletion } from './lib/jarvis.js';
+import { normalizeSettings, rewriteRequest, cleanRewrite, readCompletion, translateRequest, chatRequest, cleanFree } from './lib/jarvis.js';
 
 const KEY = 'ancla.jarvis';
 const TIMEOUT = 45000; // el modelo pequeño tarda unos segundos; la primera vez, más
@@ -43,6 +43,16 @@ async function call(path, { method = 'GET', body } = {}, current = settings) {
 /** Pide a OpenJarvis que reescriba la frase. Devuelve la orden limpia o '' si no sirvió. */
 export async function rewriteWithJarvis(text) {
   return cleanRewrite(readCompletion(await call('/v1/chat/completions', { method: 'POST', body: rewriteRequest(text, settings.model) })));
+}
+
+/** Traducción al inglés con el modelo local (respaldo; puede equivocarse). */
+export async function translateWithJarvis(text) {
+  return cleanFree(readCompletion(await call('/v1/chat/completions', { method: 'POST', body: translateRequest(text, settings.model) })));
+}
+
+/** Respuesta de conversación corta, en el idioma pedido. `history`: mensajes {role, content} anteriores. */
+export async function chatWithJarvis(text, lang, history = []) {
+  return cleanFree(readCompletion(await call('/v1/chat/completions', { method: 'POST', body: chatRequest(text, settings.model, lang, history) })), 400);
 }
 
 /** Comprueba la conexión y la clave con unos ajustes (guardados o no). */

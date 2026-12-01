@@ -10,6 +10,7 @@ import { notificationsState } from '../alarms.js';
 import { openAssistant, canListen } from '../voice.js';
 import { HELP } from '../lib/assistant.js';
 import { cleanName } from '../lib/greeting.js';
+import { handsfreeSettings } from '../handsfree.js';
 
 const MENU = [
   ['#/asistente', '🎙️ Asistente de voz', 'Apunta, mueve y ajusta avisos hablando'],
@@ -34,9 +35,10 @@ function adder(id, placeholder, onAdd) {
   return h('form', { class: 'park', onsubmit: (e) => { e.preventDefault(); const v = input.value.trim(); if (v) { input.value = ''; onAdd(v); } } }, input, h('button', { type: 'submit' }, 'Añadir'));
 }
 
-export function renderAssistantHelp() {
+export function renderAssistantHelp(rerender) {
   return [back(), h('h1', null, 'Asistente de voz'),
-    h('p', null, 'Toca 🎙️ en la barra de abajo y di lo que necesitas. Te responde en voz alta y cada cambio se puede deshacer.'),
+    h('p', null, 'Háblale en español: te responde en voz alta (en inglés, salvo que le pidas español) y cada cambio se puede deshacer.'),
+    handsfreeSettings(rerender),
     button('🎙️ Hablar ahora', () => openAssistant(), 'primary large wide', { 'data-voice': '' }),
     h('p', null, '¿No te oye? ', h('a', { href: '#/voz' }, 'Configurar voz: permisos y prueba del micrófono'), '.'),
     !canListen() && h('p', { class: 'warn' }, 'Este navegador no deja escuchar directamente. El asistente abrirá un campo de texto: toca el micrófono del teclado para dictar.'),

@@ -56,6 +56,27 @@ Instalada así, funciona sin conexión y el navegador no borra sus datos por fal
 
 KYRO interpreta las órdenes **en el propio dispositivo**: no usa ninguna IA externa ni envía tus tareas a un servidor. El paso de voz a texto lo hace el sistema (en iPhone, el dictado de Apple; en Chrome, Google), igual que al dictar en cualquier app. Si el navegador no deja escuchar directamente, el asistente abre un campo de texto y puedes dictar con el micrófono del teclado.
 
+Le hablas en español y **responde en inglés** (frases escritas en KYRO, sin traductor ni conexión). «Respóndeme en español» lo cambia; también en Más → Asistente de voz.
+
+## Manos libres («modo JARVIS»)
+
+Una burbuja encima de la barra de captura enseña si KYRO está en pausa, esperando «Oye KYRO», escuchando, pensando o hablando, con lo último que dijiste, su traducción al inglés y la respuesta. Tocarla empieza o pausa la escucha, o corta a KYRO si está hablando. Al lado, 🔊/🔇 silencia su voz.
+
+- **Al abrir la app** escucha 30 segundos todo lo que dices. Después espera a **«Oye KYRO»** (el dictado lo escribe también «Kiro» o «Kairo»).
+- **Cortarle:** di «para» u «Oye KYRO» mientras habla, o toca la burbuja. Lo demás que se oiga mientras habla se ignora, porque suele ser su propia voz.
+- **Responder por voz:** «sí», «no» o «el segundo» contestan a lo que pregunta. Lo que no empieza por «recuérdame», «apunta», «tengo»… lo pregunta antes de apuntarlo, para no guardar conversaciones de fondo.
+- **Órdenes de la conversación:** «respóndeme en español», «háblame en inglés», «deja de traducir», «duérmete».
+- **Traducción al inglés de lo que dices:** con el traductor integrado de Chrome (en el ordenador, sin enviar nada; la primera vez descarga el modelo) o, si no hay, con OpenJarvis en tu Mac (marcada «aprox.»).
+- **Conversación libre** (lo que no es de la agenda): la contesta OpenJarvis en tu Mac, en inglés. Sin OpenJarvis, KYRO solo entiende órdenes de la agenda.
+
+| Dónde | Qué funciona |
+|---|---|
+| **Chrome en Mac/PC** | Escucha al abrir sin tocar (si ya diste permiso al micrófono), «Oye KYRO», cortarle con la voz y traducción integrada. Para que hable, la página necesita antes un toque o una tecla: si no, la burbuja dice «Toca aquí para oír la respuesta». |
+| **iPhone / iPad** | Una frase por toque de la burbuja: Apple no deja a las webs empezar a escuchar sin un toque ni mantener el dictado continuo. Después de responder intenta volver a escuchar sola; si el sistema no lo deja, pide otro toque. Sin traducción (Safari no tiene traductor para webs). |
+| **Cualquier navegador** | Nada escucha con la app cerrada, en segundo plano o con la pantalla bloqueada: es un límite de los sistemas, no de KYRO. |
+
+Privacidad: mientras escucha, también esperando «Oye KYRO», el audio lo procesa el dictado del sistema (Apple o Google). Si no quieres eso, desactiva «Escuchar al abrir la app» y usa el micrófono con un toque.
+
 ## IA local con OpenJarvis (opcional)
 
 [OpenJarvis](https://github.com/open-jarvis/OpenJarvis) (Stanford, Apache 2.0) ejecuta una IA en tu propio ordenador con Ollama. KYRO no copia su código: OpenJarvis está escrito en Python, necesita modelos de varios GB y no funciona dentro de una página web ni en el iPhone. Lo que hace KYRO es **hablar con su servidor local**.
