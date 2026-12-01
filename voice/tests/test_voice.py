@@ -13,7 +13,7 @@ from kyro_voice.audio import FRAME, RATE, Endpointer, Utterance
 from kyro_voice.brain import clean, looks_like_translation, split_sentences
 from kyro_voice.engine import GREETING, Engine
 from kyro_voice.events import Bus
-from kyro_voice.wake import control_command, find_wake, interrupts, is_agenda_request
+from kyro_voice.wake import control_command, find_wake, interrupts, is_agenda_request, memory_command
 
 
 class WakeTest(unittest.TestCase):
@@ -263,6 +263,65 @@ class EngineTest(unittest.TestCase):
         self.assertTrue(engine.control("mute"))
         self.assertTrue(speaker.muted)
         self.assertFalse(engine.control("rm -rf"))
+
+
+class MemoryTest(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+        self.dir = tempfile.TemporaryDirectory()
+        self.path = Path(self.dir.name) / "personas" / "kyro" / "MEMORY.md"
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def test_recuerda_que_no_es_recuerdame(self):
+        self.assertEqual(memory_command("Recuerda que trabajo en el sector inmobiliario."),
+                         {"type": "remember", "text": "trabajo en el sector inmobiliario"})
+        self.assertEqual(memory_command("acuérdate de que mi hermana se llama Lucía")["text"], "mi hermana se llama Lucía")
+        self.assertEqual(memory_command("memoriza: prefiero el café solo")["text"], "prefiero el café solo")
+        self.assertIsNone(memory_command("recuérdame comprar pan mañana"))  # eso es un aviso (agenda)
+        self.assertEqual(memory_command("olvida que prefiero el café solo"), {"type": "forget", "text": "prefiero el café solo"})
+        self.assertEqual(memory_command("Olvídalo de mi perro.")["text"], "mi perro")  # así lo escribe Whisper
+        self.assertEqual(memory_command("olvídate de lo de mi perro")["text"], "mi perro")
+        self.assertEqual(memory_command("¿Qué sabes de mí?"), {"type": "recall"})
+
+    def test_guardar_repasar_olvidar_y_conservar_lo_escrito_a_mano(self):
+        from datetime import date
+        from kyro_voice.memory import Memory
+        self.path.parent.mkdir(parents=True)
+        self.path.write_text("# Memory\n\nNota escrita a mano.\n")
+        memory = Memory(self.path)
+        self.assertTrue(memory.add("trabajo en el sector inmobiliario", today=date(2026, 12, 1)))
+        self.assertFalse(memory.add("Trabajo en el sector inmobiliario."))  # repetida
+        self.assertTrue(memory.add("prefiero el café solo"))
+        self.assertEqual([t for _, t in memory.items()], ["trabajo en el sector inmobiliario", "prefiero el café solo"])
+        self.assertEqual(memory.forget("el café"), ["prefiero el café solo"])
+        self.assertEqual(memory.forget("los perros"), [])
+        text = self.path.read_text()
+        self.assertIn("Nota escrita a mano.", text)
+        self.assertIn("- 2026-12-01: trabajo en el sector inmobiliario", text)
+        self.assertIn("Things the user asked KYRO to remember", text)
+
+    def test_el_motor_usa_la_memoria_sin_preguntar_al_modelo(self):
+        from kyro_voice.memory import Memory
+        memory = Memory(self.path)
+        stt, brain, speaker, bus = FakeSTT({1: "recuerda que mi perro se llama Toby", 2: "¿qué sabes de mí?", 3: "olvida lo de mi perro"}), FakeBrain(), FakeSpeaker(), Bus()
+        engine = Engine(stt, brain, speaker, bus, memory=memory)
+        engine.attend()
+        engine.process(utt(1))
+        engine.process(utt(2))
+        engine.process(utt(3))
+        self.assertEqual(brain.asked, [])
+        self.assertEqual(speaker.said, ["Got it, I'll remember that.", "You asked me to remember: «mi perro se llama Toby».", "Done, I've forgotten that."])
+        self.assertEqual(memory.items(), [])
+
+    def test_el_idioma_elegido_se_guarda(self):
+        saved = []
+        engine = Engine(FakeSTT({1: "respóndeme en español"}), FakeBrain(), FakeSpeaker(), Bus(), on_settings=saved.append)
+        engine.attend()
+        engine.process(utt(1))
+        self.assertEqual(saved, [{"reply_language": "es", "translate": True}])
 
 
 if __name__ == "__main__":

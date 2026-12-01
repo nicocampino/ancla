@@ -33,6 +33,14 @@ Al iniciar sesión, automáticamente: `bash scripts/kyro-autostart.sh install` (
 | `speaker.py` | Voz de macOS (`say`, por defecto Samantha). Se corta al instante. |
 | `events.py` | Estado en `http://127.0.0.1:47815` (`/events`, `/state`, `/control`) solo para los orígenes de KYRO. |
 
+## Identidad y memoria (fase 3)
+
+- **Identidad:** la persona de KYRO en OpenJarvis, `voice/persona/SOUL.md` (quién es, cómo habla, idioma, honestidad). `scripts/kyro-openjarvis.sh` la copia a `~/.openjarvis/personas/kyro/` y `kyro.toml` la activa (`[memory_files] persona_name = "kyro"`, sin tocar `config.toml` ni el `SOUL.md` general). El motor de voz ya no manda instrucciones propias: OpenJarvis añade la identidad, lo que recuerda y la hora a cada respuesta. Solo se añade el idioma de la respuesta.
+- **Memoria:** di «**recuerda que** trabajo en…», «**acuérdate de que**…» o «**memoriza**…» y se guarda en `~/.openjarvis/personas/kyro/MEMORY.md` (memoria de la persona en OpenJarvis, que va en cada conversación). «**Olvida que**…» lo quita y «**¿qué sabes de mí?**» lo lee tal cual, sin pasar por el modelo. «Recuérdame…» sigue siendo un aviso de la agenda (fase 4). Puedes editar ese archivo a mano.
+- **Perfil:** `~/.openjarvis/personas/kyro/USER.md` es tuyo (en el repositorio solo hay una plantilla sin datos personales).
+- **Idioma:** «respóndeme en español» / «háblame en inglés» y «deja de traducir» se guardan en `~/.openjarvis/kyro-voice-state.json` y se mantienen al reiniciar.
+- **Memoria automática de OpenJarvis, apagada:** con `qwen3.5:2b` guardó 12 «hechos» inútiles en 5 intercambios (frases de la conversación y del propio KYRO) que luego iban en cada respuesta. Se puede volver a probar con un modelo mayor.
+
 ## Ajustes (`~/.openjarvis/kyro-voice.toml`, opcional)
 
 ```toml
@@ -47,6 +55,8 @@ attentive_seconds = 30
 
 - Del final de tu frase a la primera palabra de KYRO: unos 2,5–4 s con el modelo cargado; la primera vez tras 5 min sin usar, unos 8 s (Ollama descarga el modelo). Decir solo «Hey KYRO» lo va cargando mientras saluda.
 - El modelo `qwen3.5:2b` conversa en inglés, pero **se inventa datos** cuando le pides curiosidades, y tiende a decir que «lo ha apuntado». Por eso las peticiones de agenda, avisos, correo o calendario tienen una respuesta fija («todavía no puedo verla desde aquí») hasta conectarlas en la fase 4.
+- Con lo que recuerda, el mismo modelo es irregular: a veces lo usa bien («trabajas en el sector inmobiliario»), a veces dice que no lo sabe y a veces adorna (añadió «arquitecto» y «en España»). Guardar, olvidar y «¿qué sabes de mí?» son exactos; usarlo en la conversación depende del modelo.
+- Con la identidad de KYRO, la primera palabra tarda unos 2–4 s desde que OpenJarvis recibe la frase (antes 0,8–1,6 s), medido con el motor de voz usando la misma GPU a la vez.
 - La traducción al inglés de lo que dices la hace el mismo modelo: correcta en frases simples, floja con modismos («pasado mañana», «estoy hasta arriba»). Se marca «aprox.».
 - Con altavoces, el eco de su voz se filtra (solo cortan «para» u «Oye KYRO» mientras habla). Con auriculares va mejor.
 - Solo escucha con la sesión del Mac abierta; con la tapa cerrada o el Mac dormido, no.

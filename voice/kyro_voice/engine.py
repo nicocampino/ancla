@@ -24,7 +24,7 @@ from .audio import Utterance
 from .brain import clean, split_sentences
 from .events import Bus, now_ms
 from .wake import _norm as normalize
-from .wake import control_command, find_wake, interrupts, is_agenda_request
+from .wake import control_command, find_wake, interrupts, is_agenda_request, memory_command
 
 log = logging.getLogger("kyro.engine")
 
@@ -45,13 +45,34 @@ TEXTS = {
                 "es": "Ahora no llego a OpenJarvis. Arráncalo en tu Mac y vuelve a intentarlo."},
     "agenda": {"en": "I can't see or change your agenda from here yet. Tell the assistant in the KYRO app and it'll take care of it.",
                "es": "Desde aquí todavía no puedo ver ni cambiar tu agenda. Díselo al asistente de la app de KYRO y lo apunta."},
+    "remembered": {"en": "Got it, I'll remember that.", "es": "Hecho, lo recordaré."},
+    "already": {"en": "I already had that one.", "es": "Eso ya lo tenía."},
+    "forgot": {"en": "Done, I've forgotten that.", "es": "Hecho, lo he olvidado."},
+    "not_found": {"en": "I don't have anything like that in my memory.", "es": "No tengo nada parecido en mi memoria."},
+    "empty": {"en": "You haven't asked me to remember anything yet. Just say: recuerda que, and then the thing.",
+              "es": "Todavía no me has pedido que recuerde nada. Dime: recuerda que, y lo que sea."},
 }
+
+
+def recall_text(items: list[tuple[str, str]], lang: str) -> str:
+    """Repaso literal de lo guardado (lo más reciente primero, como mucho seis)."""
+    recent = [text for _, text in items][-6:][::-1]
+    if not recent:
+        return TEXTS["empty"][lang]
+    joined = "; ".join(f"«{t}»" for t in recent)
+    more = len(items) - len(recent)
+    if lang == "es":
+        return f"Me pediste que recordara: {joined}." + (f" Y {more} cosas más." if more else "")
+    return f"You asked me to remember: {joined}." + (f" And {more} more." if more else "")
 
 
 class Engine:
     def __init__(self, stt, brain, speaker, bus: Bus, *, reply_lang: str = "en", translate: bool = True,
-                 attentive_seconds: float = 30.0, clock: Callable[[], float] = time.monotonic):
+                 attentive_seconds: float = 30.0, clock: Callable[[], float] = time.monotonic,
+                 memory=None, on_settings: Callable[[dict], None] = lambda settings: None):
         self.stt, self.brain, self.speaker, self.bus = stt, brain, speaker, bus
+        self.memory = memory  # memoria de KYRO en OpenJarvis (personas/kyro/MEMORY.md)
+        self.on_settings = on_settings  # guarda el idioma y la traducción para el próximo arranque
         self.reply_lang, self.translate, self.attentive_seconds, self.clock = reply_lang, translate, attentive_seconds, clock
         self.phase = "starting"
         self.until = 0.0
@@ -206,6 +227,9 @@ class Engine:
         control = control_command(text)
         if control:
             return self.run_control(control)
+        remember = memory_command(text) if self.memory is not None else None
+        if remember:
+            return self.run_memory(remember, text)
         if is_agenda_request(text):
             log.info("Tú (agenda, aún sin conectar): %s", text)
             self.phase = "attentive"
@@ -265,6 +289,24 @@ class Engine:
             except Exception as exc:  # la traducción es un extra: si falla, no pasa nada
                 log.info("Sin traducción: %s", exc)
 
+    def run_memory(self, command: dict, text: str) -> None:
+        log.info("Tú (memoria): %s", text)
+        self.phase = "attentive"
+        self._publish(heard=text, heard_en=None)
+        lang = self.reply_lang
+        try:
+            if command["type"] == "remember":
+                saved = self.memory.add(command["text"])
+                reply = TEXTS["remembered" if saved else "already"][lang]
+            elif command["type"] == "forget":
+                reply = TEXTS["forgot" if self.memory.forget(command["text"]) else "not_found"][lang]
+            else:
+                reply = recall_text(self.memory.items(), lang)
+        except OSError as exc:
+            log.warning("Memoria no disponible: %s", exc)
+            reply = "I couldn't open my memory file." if lang == "en" else "No pude abrir mi archivo de memoria."
+        self.say(reply)
+
     def run_control(self, control: dict) -> None:
         kind = control["type"]
         if kind == "stop":
@@ -277,9 +319,11 @@ class Engine:
         elif kind == "lang":
             self.reply_lang = control["lang"]
             self.brain.forget()  # el historial en el otro idioma confundiría al modelo
+            self.on_settings({"reply_language": self.reply_lang, "translate": self.translate})
             self.say(TEXTS["lang_en" if self.reply_lang == "en" else "lang_es"][self.reply_lang])
         elif kind == "translate":
             self.translate = control["on"]
+            self.on_settings({"reply_language": self.reply_lang, "translate": self.translate})
             self.say(TEXTS["tr_on" if self.translate else "tr_off"][self.reply_lang])
 
     # ---------- control desde la interfaz ----------

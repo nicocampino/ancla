@@ -15,17 +15,13 @@ from typing import Iterator, Optional
 
 import httpx
 
-# Las peticiones de agenda las intercepta KYRO antes (engine.py): aquí el modelo solo conversa.
-PERSONA = """You are KYRO, a personal AI assistant with the calm, quick wit of a good butler, built for someone with ADHD.
-The user speaks Spanish. {language}
-This is a spoken conversation: answer in one to three short sentences, no lists, no markdown, no emojis.
-Chat naturally, answer questions, share curious facts, help them think, calm them down or get them started.
-You only talk: you never take actions, so never say you saved, booked, sent or scheduled anything.
-Never invent facts about the user's life. If you don't know something, say so briefly."""
-
-LANGUAGE = {
-    "en": "ALWAYS answer in natural, friendly spoken ENGLISH, even though the user speaks Spanish.",
-    "es": "Responde siempre en español natural y cercano.",
+# La identidad de KYRO no va aquí: está en la persona de OpenJarvis (voice/persona/SOUL.md →
+# ~/.openjarvis/personas/kyro/), que OpenJarvis añade junto con lo que recuerda de ti (memoria
+# automática) cuando la petición no trae instrucciones propias. Aquí solo va el idioma de cada respuesta:
+# el modelo pequeño tiende a contestar en el idioma del usuario si no se le recuerda.
+LANG_HINT = {
+    "en": "(Answer in spoken English, in one to three short sentences.)",
+    "es": "(Responde en español hablado, en una a tres frases cortas.)",
 }
 
 # Sin ejemplos: el modelo pequeño los copiaba en la traducción. Formato «Spanish: … / English:».
@@ -122,9 +118,8 @@ class Brain:
 
     def reply_stream(self, text: str, lang: str = "en", cancelled=lambda: False) -> Iterator[str]:
         """Va devolviendo trozos de la respuesta según llegan. Guarda el turno en el historial al terminar."""
-        system = PERSONA.format(language=LANGUAGE.get(lang, LANGUAGE["en"]))
-        user = f"{text}\n\n(Answer in English.)" if lang == "en" else text
-        messages = [{"role": "system", "content": system}, *self.history, {"role": "user", "content": user}]
+        user = f"{text}\n\n{LANG_HINT.get(lang, LANG_HINT['en'])}"
+        messages = [*self.history, {"role": "user", "content": user}]  # sin «system»: identidad y memoria de OpenJarvis
         full = ""
         for delta in self._stream(messages, 120, 0.5, cancelled):
             full += delta

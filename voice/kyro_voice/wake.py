@@ -77,6 +77,29 @@ def control_command(text: str) -> dict | None:
     return None
 
 
+# Memoria: «recuerda que…» (un dato) no es «recuérdame…» (un aviso, que es de la agenda).
+REMEMBER = re.compile(
+    r"^[\s¿¡,]*(?:(?:recuerda|acuerdate(?: de)?|no olvides|que no se te olvide)[\s,:]+que|memoriza(?:[\s,:]+que)?|"
+    r"(?:apunta|guarda|anota) en (?:tu|la) memoria(?:[\s,:]+que)?)[\s,:]+(.+)$"
+)
+# Whisper escribe a veces «Olvídalo de mi perro» por «Olvida lo de mi perro».
+FORGET = re.compile(r"^[\s¿¡,]*(?:olvida(?:lo|te)?(?: de)?|borra de tu memoria|quita de tu memoria)[\s,:]+(?:que\s+|lo de\s+|lo que te dije de\s+)?(.+)$")
+RECALL = re.compile(r"^(?:que (?:sabes|recuerdas) (?:de mi|sobre mi)|que (?:tienes|hay|guardas) en tu memoria|que te he pedido que recuerdes|que recuerdas)$")
+
+
+def memory_command(text: str) -> dict | None:
+    """«recuerda que X» → guardar X; «olvida que X» → quitar X; «¿qué sabes de mí?» → repasar. None si no es eso."""
+    original = str(text or "")
+    flat = plain(original)  # misma longitud que el original: los índices sirven para recortar
+    if m := REMEMBER.match(flat):
+        return {"type": "remember", "text": original[m.start(1):].strip(" .,;:!?¡¿")}
+    if m := FORGET.match(flat):
+        return {"type": "forget", "text": original[m.start(1):].strip(" .,;:!?¡¿")}
+    if RECALL.match(_norm(original)):
+        return {"type": "recall"}
+    return None
+
+
 # Peticiones sobre la agenda, avisos, correo o calendario. Hasta conectar las herramientas (fase 4),
 # KYRO responde con una frase fija y honesta: el modelo pequeño tiende a decir que ya lo ha hecho.
 AGENDA = re.compile(

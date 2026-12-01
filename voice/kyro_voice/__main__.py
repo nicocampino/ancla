@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import sys
 import time
@@ -19,6 +20,7 @@ from .brain import Brain
 from .config import CONFIG_PATH, load_config
 from .engine import Engine
 from .events import Bus, serve
+from .memory import Memory
 from .speaker import Speaker, voices
 from .stt import Transcriber
 
@@ -48,13 +50,30 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     cfg = load_config(args.config)
+    # Lo que cambiaste por voz («respóndeme en español», «deja de traducir») se mantiene entre arranques.
+    state_path = Path(cfg.state_file).expanduser()
+    try:
+        saved = json.loads(state_path.read_text())
+        cfg.reply_language = saved.get("reply_language", cfg.reply_language) if saved.get("reply_language") in ("en", "es") else cfg.reply_language
+        cfg.translate = bool(saved.get("translate", cfg.translate))
+    except (OSError, ValueError):
+        pass
+
+    def save_settings(settings: dict) -> None:
+        try:
+            state_path.parent.mkdir(parents=True, exist_ok=True)
+            state_path.write_text(json.dumps(settings))
+        except OSError as exc:
+            log.warning("No pude guardar los ajustes de voz: %s", exc)
+
     bus = Bus()
     bus.update(phase="starting", wake_phrase="Hey KYRO", openjarvis=None, mic="off", level=0.0, heard="", heard_en=None, reply="")
     speaker = Speaker(cfg.voice, cfg.voice_rate, command="" if args.no_speak else "say")
     stt = Transcriber(cfg.wake_model, cfg.command_model, cfg.device)
     brain = Brain(cfg.openjarvis_url, cfg.key_file, cfg.model)
     engine = Engine(stt, brain, speaker, bus, reply_lang=cfg.reply_language, translate=cfg.translate,
-                    attentive_seconds=cfg.attentive_seconds)
+                    attentive_seconds=cfg.attentive_seconds, memory=Memory(Path(cfg.memory_file).expanduser()),
+                    on_settings=save_settings)
     speaker.on_change = engine.on_speaking
 
     try:

@@ -29,9 +29,18 @@ if [[ ! -s "$KEYFILE" ]]; then
   echo "Clave nueva creada en $KEYFILE"
 fi
 
+# Configuración propia de KYRO (no toca config.toml). La versión 2 añade la identidad y la memoria.
+# Si hay una anterior, se guarda una copia y se reescribe.
+CONFIG_VERSION="# kyro-config v3"
+if [[ -f "$CONFIG" ]] && ! grep -qx "$CONFIG_VERSION" "$CONFIG"; then
+  cp "$CONFIG" "$CONFIG.bak"
+  echo "Configuración de KYRO actualizada (copia de la anterior en $CONFIG.bak)."
+  rm "$CONFIG"
+fi
 if [[ ! -f "$CONFIG" ]]; then
   cat > "$CONFIG" <<EOF
-# OpenJarvis para el asistente de KYRO (lo usa scripts/kyro-openjarvis.sh).
+$CONFIG_VERSION
+# OpenJarvis para KYRO (lo escribe scripts/kyro-openjarvis.sh).
 [engine]
 default = "ollama"
 
@@ -40,10 +49,22 @@ default_model = "$MODEL"
 
 [agent]
 default_agent = "simple"
+context_from_memory = true
+default_system_prompt = "You are KYRO, the user's personal AI assistant, running privately on their own Mac with OpenJarvis. If asked who you are, say you are KYRO."
 
-# Sin herramientas: KYRO solo le pide reescribir frases.
+# Sin herramientas todavía: KYRO solo conversa (las acciones llegan en la fase 4).
 [tools]
 enabled = ["think"]
+
+# Memoria automática de OpenJarvis apagada: con qwen3.5:2b guardaba frases sueltas de la conversación
+# (12 «hechos» inútiles en 5 intercambios) y frenaba cada respuesta. KYRO recuerda lo que le pides
+# («recuerda que…») en personas/kyro/MEMORY.md, que OpenJarvis añade a cada conversación.
+[memory]
+enabled = false
+
+# Identidad: personas/kyro/SOUL.md, USER.md y MEMORY.md.
+[memory_files]
+persona_name = "kyro"
 
 [server]
 host = "127.0.0.1"
@@ -55,6 +76,17 @@ model = "$MODEL"
 enabled = false
 choice_recorded = true
 EOF
+fi
+
+# Persona de KYRO: SOUL.md se actualiza desde el repositorio; USER.md y MEMORY.md son tuyos y no se pisan.
+PERSONA_SRC="$(cd "$(dirname "$0")/.." && pwd)/voice/persona"
+PERSONA_DIR="$OJ_HOME/personas/kyro"
+if [[ -d "$PERSONA_SRC" ]]; then
+  mkdir -p "$PERSONA_DIR"
+  cp "$PERSONA_SRC/SOUL.md" "$PERSONA_DIR/SOUL.md"
+  for f in USER.md MEMORY.md; do
+    [[ -f "$PERSONA_DIR/$f" ]] || cp "$PERSONA_SRC/$f" "$PERSONA_DIR/$f"
+  done
 fi
 
 if ! ollama list >/dev/null 2>&1; then

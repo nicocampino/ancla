@@ -25,6 +25,8 @@ class VoiceConfig:
     attentive_seconds: float = 30.0
     input_device: str = ""  # vacío = micrófono por defecto
     events_port: int = 47815
+    memory_file: str = str(OJ_HOME / "personas" / "kyro" / "MEMORY.md")  # lo que le pides que recuerde
+    state_file: str = str(OJ_HOME / "kyro-voice-state.json")  # idioma y traducción elegidos por voz
     allowed_origins: list[str] = field(default_factory=lambda: [
         "https://nicocampino.github.io", "http://localhost:4173", "http://localhost:4174",
     ])
