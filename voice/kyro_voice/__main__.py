@@ -12,7 +12,9 @@ import argparse
 import json
 import logging
 import sys
+import threading
 import time
+from datetime import time as dtime
 from pathlib import Path
 
 from .audio import Endpointer, MicSource, file_blocks
@@ -23,6 +25,7 @@ from .bridge import Bridge
 from .events import Bus, serve
 from .memory import Memory
 from .google import GoogleReader
+from .proactive import Proactive, parse_hhmm
 from .research import WebSearch
 from .speaker import Speaker, voices
 from .stt import Transcriber
@@ -82,6 +85,11 @@ def main(argv: list[str] | None = None) -> int:
     engine.bridge = bridge
     engine.search = WebSearch()
     engine.google = GoogleReader(cfg.google_main_account)  # solo lectura; si no está conectado, no se usa
+    engine.proactive = Proactive(
+        engine.google, briefing_at=parse_hhmm(cfg.briefing_time, dtime(8, 30)), reminder_minutes=cfg.reminder_minutes,
+        quiet_start=parse_hhmm(cfg.quiet_start, dtime(22, 0)), quiet_end=parse_hhmm(cfg.quiet_end, dtime(8, 0)),
+        state_file=Path(cfg.state_file).expanduser().with_name("kyro-proactive.json"),
+    )
     speaker.on_change = engine.on_speaking
 
     try:
@@ -159,6 +167,7 @@ def main(argv: list[str] | None = None) -> int:
     started = time.monotonic()
     warned = False
     last_health = started
+    last_proactive = 0.0
     try:
         while True:
             time.sleep(0.25)
@@ -171,6 +180,12 @@ def main(argv: list[str] | None = None) -> int:
             elif warned and mic.peak > 0.0:
                 warned = False
                 bus.update(mic="on")
+            # Cada 30 s: ¿toca el resumen de la mañana? ¿alguna cita empieza pronto?
+            if time.monotonic() - last_proactive > 30:
+                last_proactive = time.monotonic()
+                if engine.proactive.briefing_due() and engine.phase in ("standby", "attentive") and not engine.busy():
+                    engine.brief()
+                threading.Thread(target=engine.proactive.check_reminders, daemon=True).start()
             if bus.state.get("openjarvis") is not True and time.monotonic() - last_health > 15:
                 last_health = time.monotonic()
                 bus.update(openjarvis=brain.health())

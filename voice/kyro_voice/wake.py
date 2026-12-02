@@ -108,6 +108,14 @@ def memory_command(text: str) -> dict | None:
     return None
 
 
+BRIEFING = re.compile(r"^(?:buenos dias|buen dia|resumen(?: del dia| de hoy| de la manana)?|dame el resumen(?: del dia| de hoy)?|como viene (?:el|mi) dia|que me espera hoy)$")
+
+
+def briefing_request(text: str) -> bool:
+    """«Buenos días», «resumen del día», «¿cómo viene el día?» → resumen de la mañana."""
+    return bool(BRIEFING.match(_norm(text)))
+
+
 # Búsqueda en internet: «busca…», «búscame…», «investiga…», «averigua…», «mira en internet…».
 # «mira» suelto no cuenta («mira a ver si…» es otra cosa).
 RESEARCH = re.compile(

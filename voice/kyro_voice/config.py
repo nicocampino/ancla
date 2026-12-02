@@ -25,6 +25,10 @@ class VoiceConfig:
     attentive_seconds: float = 30.0
     input_device: str = ""  # vacío = micrófono por defecto
     events_port: int = 47815
+    briefing_time: str = "08:30"  # resumen de la mañana en voz alta (hasta las 12:00 si el Mac dormía)
+    reminder_minutes: int = 10  # notificación del Mac antes de cada cita con hora (0 = sin avisos)
+    quiet_start: str = "22:00"  # horas de silencio: no habla por su cuenta
+    quiet_end: str = "08:00"
     google_main_account: str = "personal"  # nombre de la cuenta de Google principal; las demás: `kyro-google.sh add <nombre>`
     memory_file: str = str(OJ_HOME / "personas" / "kyro" / "MEMORY.md")  # lo que le pides que recuerde
     state_file: str = str(OJ_HOME / "kyro-voice-state.json")  # idioma y traducción elegidos por voz

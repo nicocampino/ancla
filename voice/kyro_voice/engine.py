@@ -19,6 +19,7 @@ import re
 import threading
 import time
 from datetime import datetime
+from datetime import time as time_of_day
 from typing import Callable, Optional
 
 from .audio import Utterance
@@ -26,7 +27,7 @@ from .brain import clean, split_sentences
 from .events import Bus, now_ms
 from .wake import _norm as normalize
 from .google import drive_text, events_text, mail_text, next_text, read_question
-from .wake import control_command, find_wake, interrupts, is_agenda_request, memory_command, rejoin, research_command
+from .wake import briefing_request, control_command, find_wake, interrupts, is_agenda_request, memory_command, rejoin, research_command
 
 log = logging.getLogger("kyro.engine")
 
@@ -78,6 +79,15 @@ def recall_text(items: list[tuple[str, str]], lang: str) -> str:
     return f"You asked me to remember: {joined}." + (f" And {more} more." if more else "")
 
 
+def salute_for(now: datetime, lang: str) -> str:
+    hour = now.hour
+    if lang == "es":
+        word = "Buenos días" if 5 <= hour < 14 else "Buenas tardes" if hour < 21 else "Buenas noches"
+        return f"{word}. Así viene tu día."
+    word = "Good morning" if 5 <= hour < 12 else "Good afternoon" if hour < 18 else "Good evening"
+    return f"{word}. Here's your day."
+
+
 class Engine:
     def __init__(self, stt, brain, speaker, bus: Bus, *, reply_lang: str = "en", translate: bool = True,
                  attentive_seconds: float = 30.0, clock: Callable[[], float] = time.monotonic,
@@ -86,6 +96,7 @@ class Engine:
         self.stt, self.brain, self.speaker, self.bus = stt, brain, speaker, bus
         self.search = search  # búsqueda en internet (research.py, con la herramienta de OpenJarvis)
         self.google = google  # tu Google en solo lectura, con los conectores de OpenJarvis (google.py)
+        self.proactive = None  # resumen de la mañana y avisos (proactive.py)
         self.bridge = bridge  # la página de KYRO: agenda, avisos, Google (ver bridge.py)
         self.app_question_until = 0.0  # la app preguntó algo («¿lo borro?»): la siguiente frase es para ella
         self.memory = memory  # memoria de KYRO en OpenJarvis (personas/kyro/MEMORY.md)
@@ -250,6 +261,8 @@ class Engine:
         remember = memory_command(text) if self.memory is not None else None
         if remember:
             return self.run_memory(remember, text)
+        if self.proactive is not None and briefing_request(text):
+            return self.brief(text)
         question = read_question(text, datetime.now()) if self.google is not None else None
         if question and question["type"] == "drive":
             return self.via_google(question, text)  # «busca en mi Drive…» (antes que buscar en internet)
@@ -384,6 +397,43 @@ class Engine:
                     self._publish(heard_en=english)
             except Exception as exc:
                 log.info("Sin traducción: %s", exc)
+
+    def brief(self, text: str = "") -> None:
+        """Resumen del día: lo pides («buenos días») o llega solo a la hora elegida (text vacío)."""
+        if self.responding:
+            return
+        self.turn += 1
+        turn = self.turn
+        log.info("Resumen del día (%s)", "pedido" if text else "a su hora")
+        self.phase = "attentive"
+        self.cancelled = False
+        self.responding = True
+        self._publish(heard=text or None, heard_en=None, reply="", sources=None, turn=turn)
+        threading.Thread(target=self._brief_worker, args=(turn,), name="kyro-resumen", daemon=True).start()
+
+    def _brief_worker(self, turn: int) -> None:
+        lang = self.reply_lang
+        now = datetime.now()
+        hello = salute_for(now, lang)
+        app_tasks = None
+        if self.bridge is not None and self.bridge.available():
+            # Tus tareas de hoy están en la app: se le pregunta como si lo dijeras tú.
+            answer = self.bridge.ask("¿qué tengo hoy?", lang)
+            app_tasks = (answer or {}).get("text")
+        try:
+            reply = self.proactive.briefing_text(lang, hello, app_tasks)
+        except Exception as exc:
+            log.warning("Resumen falló: %s", exc)
+            reply = hello
+        if now.time() < time_of_day(12, 0):
+            self.proactive.mark_briefed(now.date())
+        if turn != self.turn or self.cancelled:
+            return
+        self.responding = False
+        self._publish(reply=reply)
+        self.speaker.say(reply)
+        if not self.speaker.busy() and self.phase != "paused":
+            self.attend()
 
     def via_google(self, question: dict, text: str) -> None:
         """Lectura de tu Google con los conectores de OpenJarvis. Respuesta fija, sin pasar por el modelo."""

@@ -549,3 +549,57 @@ class BridgeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProactiveTest(unittest.TestCase):
+    def test_horas_de_silencio_y_resumen(self):
+        from datetime import datetime, time
+        from kyro_voice.proactive import briefing_due, in_quiet
+        quiet = (time(22, 0), time(8, 0))
+        self.assertTrue(in_quiet(datetime(2026, 12, 2, 23, 30), *quiet))
+        self.assertTrue(in_quiet(datetime(2026, 12, 2, 7, 59), *quiet))
+        self.assertFalse(in_quiet(datetime(2026, 12, 2, 8, 30), *quiet))
+        at = time(8, 30)
+        self.assertFalse(briefing_due(datetime(2026, 12, 2, 8, 29), at, None))
+        self.assertTrue(briefing_due(datetime(2026, 12, 2, 8, 30), at, None))
+        self.assertTrue(briefing_due(datetime(2026, 12, 2, 10, 15), at, "2026-12-01"))  # el Mac dormía: al volver
+        self.assertFalse(briefing_due(datetime(2026, 12, 2, 10, 15), at, "2026-12-02"))  # ya se dio hoy
+        self.assertFalse(briefing_due(datetime(2026, 12, 2, 12, 5), at, None))  # pasado el mediodía, no
+
+    def test_avisos_una_vez_y_solo_con_hora(self):
+        from datetime import date, datetime, timedelta, timezone
+        from kyro_voice.proactive import due_reminders
+        now = datetime(2026, 12, 2, 9, 52, tzinfo=timezone.utc)
+        events = [{"id": "a", "title": "Dentista", "start": now + timedelta(minutes=8), "all_day": False, "account": "personal"},
+                  {"id": "b", "title": "Reunión", "start": now + timedelta(minutes=40), "all_day": False, "account": "trabajo"},
+                  {"id": "c", "title": "Cumple", "start": date(2026, 12, 2), "all_day": True}]
+        sent = set()
+        first = due_reminders(events, now, 10, sent)
+        self.assertEqual([e["title"] for e in first], ["Dentista"])
+        self.assertEqual(first[0]["minutes"], 8)
+        sent.add(first[0]["key"])
+        self.assertEqual(due_reminders(events, now, 10, sent), [])
+
+    def test_resumen_y_orden_hablada(self):
+        from datetime import datetime
+        from kyro_voice.proactive import Proactive, mail_summary
+        from kyro_voice.wake import briefing_request
+        self.assertTrue(briefing_request("Buenos días"))
+        self.assertTrue(briefing_request("dame el resumen del día"))
+        self.assertFalse(briefing_request("buenos días, recuérdame llamar a Ana"))
+        self.assertEqual(mail_summary([{"account": "trabajo"}, {"account": "trabajo"}, {"account": "personal"}]),
+                         "You have 3 important unread emails (2 work, 1 personal).")
+
+        class G:
+            def connected(self):
+                return True
+
+            def events(self, start, days=1, account=None):
+                return []
+
+            def important_mail(self, limit=3, account=None):
+                return []
+
+        p = Proactive(G(), clock=lambda: datetime(2026, 12, 2, 8, 30))
+        self.assertEqual(p.briefing_text("en", "Good morning. Here's your day.", "Today you have one thing: Comprar pan."),
+                         "Good morning. Here's your day. Nothing in your Google Calendar today. No important unread emails. Today you have one thing: Comprar pan.")

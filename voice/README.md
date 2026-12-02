@@ -67,6 +67,14 @@ Las respuestas son fijas (no pasan por el modelo). Apuntar, mover o borrar sigue
 
 **Conectar** (una vez): `bash scripts/kyro-google.sh`. Pide un «ID de cliente de OAuth» de tipo **App de escritorio** creado en Google Cloud (el script explica dónde) y abre Google para aceptar. Usa el inicio de sesión de OpenJarvis, pero pide **solo permisos de lectura** (`calendar.readonly`, `gmail.readonly`, `drive.readonly`): OpenJarvis pediría también modificar el calendario y mover correos a la papelera. Los tokens los guarda OpenJarvis en `~/.openjarvis/connectors/`. `status` comprueba, `disconnect` los borra (y el acceso se retira del todo en https://myaccount.google.com/permissions).
 
+## Ayuda proactiva (fase 5)
+
+- **Resumen de la mañana en voz alta** a las 8:30 (`briefing_time`): saludo, citas de hoy de tus cuentas de Google, cuántos correos importantes hay (por cuenta) y, si la app de KYRO está abierta, tus tareas de hoy. Si el Mac dormía a esa hora, lo da al volver, hasta las 12:00. Una vez al día. También a demanda: «Hey KYRO, buenos días» o «resumen del día».
+- **Avisos de citas**: notificación del Mac, sin sonido, 10 minutos antes (`reminder_minutes`; 0 para quitarlos) de cada cita con hora de tus cuentas.
+- **Horas de silencio** 22:00–8:00 (`quiet_start`, `quiet_end`): no habla por su cuenta.
+
+Hecho en KYRO con lo que ya funciona (los datos reales de Google, las respuestas fijas y la voz de macOS) en vez de `jarvis digest`, que resume con el modelo (con el 2B se inventaría cosas) y lee con voces de pago en la nube.
+
 ## Ajustes (`~/.openjarvis/kyro-voice.toml`, opcional)
 
 ```toml

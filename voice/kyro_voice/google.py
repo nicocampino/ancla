@@ -268,7 +268,7 @@ class GoogleReader:
                     when, all_day = _parse_start(item.get("start", {}))
                     moment = datetime.combine(when, time.min).astimezone() if all_day else when
                     if begin <= moment < end:
-                        found.append({"title": item.get("summary") or "(sin título)", "start": when, "all_day": all_day,
+                        found.append({"id": item.get("id", ""), "title": item.get("summary") or "(sin título)", "start": when, "all_day": all_day,
                                       "sort": moment, "account": name})
         found.sort(key=lambda e: e["sort"])
         return found
