@@ -405,14 +405,14 @@ class Engine:
             if not self.google.connected():
                 reply = TEXTS["no_drive"][lang]
             elif question["type"] == "events":
-                events = self.google.events(question["start"], question["days"])
+                events = self.google.events(question["start"], question["days"], account=question.get("account"))
                 reply = events_text(events, question["start"], question["days"], datetime.now().date(), lang)
             elif question["type"] == "next":
-                reply = next_text(self.google.next_event(), lang)
+                reply = next_text(self.google.next_event(account=question.get("account")), lang)
             elif question["type"] == "mail":
-                reply = mail_text(self.google.important_mail(), lang)
+                reply = mail_text(self.google.important_mail(account=question.get("account")), lang)
             else:
-                reply = drive_text(self.google.drive_search(question["query"]), question["query"], lang)
+                reply = drive_text(self.google.drive_search(question["query"], account=question.get("account")), question["query"], lang)
         except Exception as exc:  # sin conexión, permiso retirado, API sin activar…
             log.warning("Google falló: %s", exc)
             reply = TEXTS["google_error"][lang]

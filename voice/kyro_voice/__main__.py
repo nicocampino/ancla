@@ -81,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
     bridge = Bridge(bus)
     engine.bridge = bridge
     engine.search = WebSearch()
-    engine.google = GoogleReader()  # solo lectura; si no está conectado, no se usa
+    engine.google = GoogleReader(cfg.google_main_account)  # solo lectura; si no está conectado, no se usa
     speaker.on_change = engine.on_speaking
 
     try:

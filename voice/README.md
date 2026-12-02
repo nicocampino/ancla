@@ -63,6 +63,8 @@ Con la página de KYRO abierta, la agenda la lleva la app (y su conexión con Go
 
 Las respuestas son fijas (no pasan por el modelo). Apuntar, mover o borrar sigue necesitando la app.
 
+**Varias cuentas:** `bash scripts/kyro-google.sh add personal` conecta otra cuenta (mismo cliente, solo lectura, archivo `kyro-personal.json`). `google_main_account` en `~/.openjarvis/kyro-voice.toml` da nombre a la principal. Sin decir cuenta se leen todas, marcando de cuál es cada cosa; «del trabajo» o «personal» limitan a una.
+
 **Conectar** (una vez): `bash scripts/kyro-google.sh`. Pide un «ID de cliente de OAuth» de tipo **App de escritorio** creado en Google Cloud (el script explica dónde) y abre Google para aceptar. Usa el inicio de sesión de OpenJarvis, pero pide **solo permisos de lectura** (`calendar.readonly`, `gmail.readonly`, `drive.readonly`): OpenJarvis pediría también modificar el calendario y mover correos a la papelera. Los tokens los guarda OpenJarvis en `~/.openjarvis/connectors/`. `status` comprueba, `disconnect` los borra (y el acceso se retira del todo en https://myaccount.google.com/permissions).
 
 ## Ajustes (`~/.openjarvis/kyro-voice.toml`, opcional)

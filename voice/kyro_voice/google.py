@@ -15,6 +15,7 @@ from email.utils import parseaddr
 from typing import Optional
 
 import httpx
+from urllib.parse import quote
 
 from .wake import plain
 
@@ -34,7 +35,7 @@ AGENDA_Q = re.compile(r"\b(?:que tengo|que hay|tengo algo|mi agenda|mi calendari
 
 
 DRIVE_STOP = set(("el la los las un una unos unas mi mis de del en con para por que y o archivo archivos documento documentos "
-                  "busca buscame encuentra encuentrame mira drive").split())
+                  "busca buscame encuentra encuentrame mira drive trabajo personal").split())
 
 
 def drive_words(query: str) -> list[str]:
@@ -43,8 +44,29 @@ def drive_words(query: str) -> list[str]:
     return [w for w in words if plain(w) not in DRIVE_STOP and len(w) >= 2][:4]
 
 
+WORK = re.compile(r"\b(?:trabajo|laboral|curro|oficina|empresa)\b")
+PERSONAL = re.compile(r"\b(?:personal|personales|privad[oa]s?)\b")
+
+
+def account_in(text: str) -> Optional[str]:
+    """«del trabajo» → 'trabajo'; «personal» → 'personal'; si no, None (todas las cuentas)."""
+    n = _norm(text)
+    if WORK.search(n):
+        return "trabajo"
+    if PERSONAL.search(n):
+        return "personal"
+    return None
+
+
 def read_question(text: str, now: datetime) -> Optional[dict]:
     """Preguntas de solo lectura sobre tu Google: eventos de un día, correo importante o buscar en Drive."""
+    question = _read_question(text, now)
+    if question is not None:
+        question["account"] = account_in(text)
+    return question
+
+
+def _read_question(text: str, now: datetime) -> Optional[dict]:
     n = _norm(text)
     if DRIVE.match(n):
         # Se busca con tus palabras originales (Drive distingue «Pérez» de «perez»).
@@ -87,6 +109,17 @@ def _day_name(d: date, today: date, en: bool) -> str:
     return f"on {WEEKDAYS_EN[d.weekday()]}" if en else f"el {WEEKDAYS[d.weekday()].replace('miercoles', 'miércoles').replace('sabado', 'sábado')}"
 
 
+ACCOUNT_EN = {"trabajo": "work", "personal": "personal"}
+
+
+def _tag(item: dict, items: list[dict], en: bool) -> str:
+    """« (trabajo)» si hay resultados de más de una cuenta; nada si todo es de la misma."""
+    if len({i.get("account") for i in items}) <= 1 or not item.get("account"):
+        return ""
+    name = item["account"]
+    return f" ({ACCOUNT_EN.get(name, name) if en else name})"
+
+
 def _join(parts: list[str], en: bool) -> str:
     if len(parts) <= 1:
         return "".join(parts)
@@ -100,7 +133,7 @@ def events_text(events: list[dict], start: date, days: int, today: date, lang: s
         return f"Nothing in your Google Calendar {when}." if en else f"No tienes nada en tu Google Calendar {when}."
     items = []
     for e in events[:6]:
-        label = e["title"]
+        label = e["title"] + _tag(e, events, en)
         if days > 1:
             label = f"{_day_name(e['start'].date() if isinstance(e['start'], datetime) else e['start'], today, en)}, {label}"
         if isinstance(e["start"], datetime) and not e.get("all_day"):
@@ -127,7 +160,7 @@ def mail_text(mails: list[dict], lang: str = "en") -> str:
     en = lang != "es"
     if not mails:
         return "No important unread emails right now." if en else "Ahora no tienes correos importantes sin leer."
-    items = [f"from {m['from']}, «{m['subject']}»" if en else f"de {m['from']}, «{m['subject']}»" for m in mails[:3]]
+    items = [(f"from {m['from']}, «{m['subject']}»" if en else f"de {m['from']}, «{m['subject']}»") + _tag(m, mails, en) for m in mails[:4]]
     n = len(mails)
     if en:
         return f"You have {'one important unread email' if n == 1 else f'{n} important unread emails'}: " + _join(items, True) + "."
@@ -138,7 +171,7 @@ def drive_text(files: list[dict], query: str, lang: str = "en") -> str:
     en = lang != "es"
     if not files:
         return f"I couldn't find anything called “{query}” in your Drive." if en else f"No encontré nada llamado «{query}» en tu Drive."
-    names = [f"«{f['name']}»" for f in files[:3]]
+    names = [f"«{f['name']}»" + _tag(f, files, en) for f in files[:4]]
     n = len(files)
     if en:
         return f"I found {'one file' if n == 1 else f'{n} files'} in your Drive: " + _join(names, True) + "."
@@ -168,66 +201,104 @@ def _drive_search(token: str, query: str, limit: int) -> dict:
 
 
 class GoogleReader:
-    """Solo lectura. Cada llamada usa los tokens de OpenJarvis y los renueva si han caducado."""
+    """Solo lectura, en una o varias cuentas. Usa los tokens de OpenJarvis y los renueva si caducan.
 
-    def connected(self) -> bool:
+    La cuenta principal («personal») usa los archivos normales de OpenJarvis; las demás, los suyos
+    (~/.openjarvis/connectors/kyro-<nombre>.json, creados con `kyro-google.sh add <nombre>`).
+    """
+
+    def __init__(self, main_label: str = "personal"):
+        self.main_label = main_label  # nombre de la cuenta principal (la conectada con `kyro-google.sh`)
+
+    def _dir(self):
+        from openjarvis.connectors.oauth import _CONNECTORS_DIR
+
+        return _CONNECTORS_DIR
+
+    def accounts(self) -> list[tuple[str, Optional[str]]]:
+        """(nombre, archivo propio o None para la principal) de cada cuenta conectada."""
+        found: list[tuple[str, Optional[str]]] = []
         try:
             from openjarvis.connectors.gcalendar import GCalendarConnector
 
-            return GCalendarConnector().is_connected()
+            if GCalendarConnector().is_connected():
+                found.append((self.main_label, None))
         except Exception:
-            return False
+            pass
+        directory = self._dir()
+        for path in sorted(directory.glob("kyro-*.json")) if directory.exists() else []:
+            found.append((path.stem.removeprefix("kyro-"), str(path)))
+        return found
 
-    def _creds(self, connector: str) -> str:
-        from openjarvis.connectors.oauth import _CONNECTORS_DIR, resolve_google_credentials
+    def connected(self) -> bool:
+        return bool(self.accounts())
 
-        return resolve_google_credentials(str(_CONNECTORS_DIR / f"{connector}.json"))
+    def _pick(self, account: Optional[str]) -> list[tuple[str, Optional[str]]]:
+        every = self.accounts()
+        chosen = [a for a in every if a[0] == account] if account else every
+        return chosen or every
 
-    def events(self, start: date, days: int = 1) -> list[dict]:
+    def _creds(self, connector: str, own: Optional[str] = None) -> str:
+        from openjarvis.connectors.oauth import resolve_google_credentials
+
+        return own or resolve_google_credentials(str(self._dir() / f"{connector}.json"))
+
+    def events(self, start: date, days: int = 1, account: Optional[str] = None) -> list[dict]:
         from openjarvis.connectors.gcalendar import _gcal_api_calendars_list, _gcal_api_events_list
         from openjarvis.connectors.google_auth import call_with_refresh
 
-        creds = self._creds("gcalendar")
         begin = datetime.combine(start, time.min).astimezone()
         end = begin + timedelta(days=days)
         time_min = begin.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        calendars = call_with_refresh(_gcal_api_calendars_list, creds).get("items", [])
         found: list[dict] = []
-        for cal in calendars:
-            if not cal.get("id") or cal.get("selected") is False:
-                continue
-            items = call_with_refresh(_gcal_api_events_list, creds, cal["id"], time_min=time_min).get("items", [])
-            for item in items:
-                if item.get("status") == "cancelled":
+        for name, own in self._pick(account):
+            creds = self._creds("gcalendar", own)
+            for cal in call_with_refresh(_gcal_api_calendars_list, creds).get("items", []):
+                if not cal.get("id") or cal.get("selected") is False:
                     continue
-                when, all_day = _parse_start(item.get("start", {}))
-                moment = datetime.combine(when, time.min).astimezone() if all_day else when
-                if begin <= moment < end:
-                    found.append({"title": item.get("summary") or "(sin título)", "start": when, "all_day": all_day, "sort": moment})
+                # El ID va dentro de la dirección y OpenJarvis no lo codifica: el de festivos
+                # («es-419.cl#holiday@…») daba 404. Un calendario que falle no tumba los demás.
+                try:
+                    items = call_with_refresh(_gcal_api_events_list, creds, quote(cal["id"], safe=""), time_min=time_min).get("items", [])
+                except httpx.HTTPError:
+                    continue
+                for item in items:
+                    if item.get("status") == "cancelled":
+                        continue
+                    when, all_day = _parse_start(item.get("start", {}))
+                    moment = datetime.combine(when, time.min).astimezone() if all_day else when
+                    if begin <= moment < end:
+                        found.append({"title": item.get("summary") or "(sin título)", "start": when, "all_day": all_day,
+                                      "sort": moment, "account": name})
         found.sort(key=lambda e: e["sort"])
         return found
 
-    def next_event(self, now: Optional[datetime] = None) -> Optional[dict]:
+    def next_event(self, now: Optional[datetime] = None, account: Optional[str] = None) -> Optional[dict]:
         now = (now or datetime.now()).astimezone()
-        upcoming = [e for e in self.events(now.date(), 1) if not e["all_day"] and e["start"] >= now]
+        upcoming = [e for e in self.events(now.date(), 1, account) if not e["all_day"] and e["start"] >= now]
         return upcoming[0] if upcoming else None
 
-    def important_mail(self, limit: int = 3) -> list[dict]:
+    def important_mail(self, limit: int = 3, account: Optional[str] = None) -> list[dict]:
         from openjarvis.connectors.gmail import _gmail_api_get_message, _gmail_api_list_messages
         from openjarvis.connectors.google_auth import call_with_refresh
 
-        creds = self._creds("gmail")
-        listing = call_with_refresh(_gmail_api_list_messages, creds, query="is:unread is:important newer_than:7d")
         found = []
-        for ref in (listing.get("messages") or [])[:limit]:
-            msg = call_with_refresh(_gmail_api_get_message, creds, ref["id"])
-            headers = {h.get("name", "").lower(): h.get("value", "") for h in msg.get("payload", {}).get("headers", [])}
-            name, address = parseaddr(headers.get("from", ""))
-            found.append({"from": (name or address or "?")[:60], "subject": (headers.get("subject") or "(sin asunto)")[:120]})
+        for name, own in self._pick(account):
+            creds = self._creds("gmail", own)
+            listing = call_with_refresh(_gmail_api_list_messages, creds, query="is:unread is:important newer_than:7d")
+            for ref in (listing.get("messages") or [])[:limit]:
+                msg = call_with_refresh(_gmail_api_get_message, creds, ref["id"])
+                headers = {h.get("name", "").lower(): h.get("value", "") for h in msg.get("payload", {}).get("headers", [])}
+                sender, address = parseaddr(headers.get("from", ""))
+                found.append({"from": (sender or address or "?")[:60], "subject": (headers.get("subject") or "(sin asunto)")[:120],
+                              "account": name})
         return found
 
-    def drive_search(self, query: str, limit: int = 3) -> list[dict]:
+    def drive_search(self, query: str, limit: int = 3, account: Optional[str] = None) -> list[dict]:
         from openjarvis.connectors.google_auth import call_with_refresh
 
-        files = call_with_refresh(_drive_search, self._creds("gdrive"), query, limit).get("files", [])
-        return [{"name": f.get("name", "?"), "modified": f.get("modifiedTime", "")} for f in files]
+        found = []
+        for name, own in self._pick(account):
+            files = call_with_refresh(_drive_search, self._creds("gdrive", own), query, limit).get("files", [])
+            found += [{"name": f.get("name", "?"), "modified": f.get("modifiedTime", ""), "account": name} for f in files]
+        return found

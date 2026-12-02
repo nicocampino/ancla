@@ -40,20 +40,24 @@ Primero, en Google Cloud (el proyecto de KYRO, ancla-516216):
 def _status() -> int:
     from .google import GoogleReader
 
-    reader = GoogleReader()
+    from .config import load_config
+
+    reader = GoogleReader(load_config().google_main_account)
     if not reader.connected():
         print("Google no está conectado a OpenJarvis. Conéctalo con: bash ~/m1/scripts/kyro-google.sh")
         return 1
     print("Google conectado (solo lectura).")
-    for name, check in (
-        ("Calendar", lambda: f"{len(reader.events(date.today(), 7))} eventos en los próximos 7 días"),
-        ("Gmail", lambda: f"{len(reader.important_mail(5))} correos importantes sin leer"),
-        ("Drive", lambda: "búsqueda disponible" if isinstance(reader.drive_search("a", 1), list) else "?"),
-    ):
-        try:
-            print(f"  {name}: {check()}")
-        except Exception as exc:  # noqa: BLE001 — se informa y se sigue con el resto
-            print(f"  {name}: no funciona ({str(exc)[:120]}). ¿Está activada su API en Google Cloud?")
+    for account, _ in reader.accounts():
+        print(f"Cuenta «{account}»:")
+        for name, check in (
+            ("Calendar", lambda: f"{len(reader.events(date.today(), 7, account=account))} eventos en los próximos 7 días"),
+            ("Gmail", lambda: f"{len(reader.important_mail(5, account=account))} correos importantes sin leer"),
+            ("Drive", lambda: "búsqueda disponible" if isinstance(reader.drive_search("a", 1, account=account), list) else "?"),
+        ):
+            try:
+                print(f"  {name}: {check()}")
+            except Exception as exc:  # noqa: BLE001 — se informa y se sigue con el resto
+                print(f"  {name}: no funciona ({str(exc)[:120]}). ¿Está activada su API en Google Cloud?")
     return 0
 
 
@@ -109,8 +113,43 @@ def _connect() -> int:
     return _status()
 
 
+def account_file(name: str) -> str:
+    """Archivo de credenciales de una cuenta extra («trabajo» → kyro-trabajo.json)."""
+    import re
+
+    clean = re.sub(r"[^a-z0-9]", "", name.lower())
+    return f"kyro-{clean or 'trabajo'}.json"
+
+
+def _add_account(name: str) -> int:
+    """Conecta otra cuenta de Google (solo lectura) con el mismo cliente, en su propio archivo."""
+    from openjarvis.connectors import oauth
+
+    base = oauth.OAUTH_PROVIDERS["google"]
+    creds = oauth.get_client_credentials(base)
+    if not (creds and all(creds)):
+        print("Primero conecta la cuenta principal: bash ~/m1/scripts/kyro-google.sh")
+        return 1
+    filename = account_file(name)
+    oauth.OAUTH_PROVIDERS["google"] = dataclasses.replace(
+        base, scopes=READ_ONLY_SCOPES, credential_files=(filename,),
+        extra_auth_params={"access_type": "offline", "prompt": "consent select_account"},
+    )
+    print(f"\nSe abre el navegador: elige la cuenta de «{name}» y acepta el acceso de SOLO LECTURA.")
+    try:
+        oauth.run_connector_oauth("gcalendar", *creds)
+    except Exception as exc:  # noqa: BLE001
+        print(f"\nNo se pudo conectar: {str(exc)[:200]}")
+        return 1
+    print(f"\nCuenta «{name}» conectada ({filename}).")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
-    action = (argv if argv is not None else sys.argv[1:] or ["connect"])[0]
+    args = argv if argv is not None else sys.argv[1:] or ["connect"]
+    action = args[0]
+    if action == "add":
+        return _add_account(args[1] if len(args) > 1 else "trabajo")
     if action == "status":
         return _status()
     if action == "disconnect":

@@ -393,15 +393,17 @@ class GoogleTest(unittest.TestCase):
         from datetime import date
         from kyro_voice.google import read_question
         q = lambda text: read_question(text, self.NOW)  # noqa: E731
-        self.assertEqual(q("¿Qué tengo mañana?"), {"type": "events", "start": date(2026, 12, 2), "days": 1, "label": "tomorrow"})
+        self.assertEqual(q("¿Qué tengo mañana?"), {"type": "events", "start": date(2026, 12, 2), "days": 1, "label": "tomorrow", "account": None})
         self.assertEqual(q("¿qué tengo hoy?")["start"], date(2026, 12, 1))
         self.assertEqual(q("¿qué tengo el viernes?")["start"], date(2026, 12, 4))
         self.assertEqual(q("¿qué tengo el martes?")["start"], date(2026, 12, 8))  # el próximo, no hoy
         self.assertEqual(q("¿qué hay esta semana?")["days"], 7)
-        self.assertEqual(q("¿qué es lo siguiente?"), {"type": "next"})
-        self.assertEqual(q("¿tengo correos importantes?"), {"type": "mail"})
-        self.assertEqual(q("busca en mi Drive el contrato de Pérez"), {"type": "drive", "query": "contrato Pérez"})
-        self.assertEqual(q("búscame el presupuesto en drive"), {"type": "drive", "query": "presupuesto"})
+        self.assertEqual(q("¿qué es lo siguiente?"), {"type": "next", "account": None})
+        self.assertEqual(q("¿tengo correos importantes?"), {"type": "mail", "account": None})
+        self.assertEqual(q("¿tengo correos del trabajo?"), {"type": "mail", "account": "trabajo"})
+        self.assertEqual(q("¿qué tengo mañana en el personal?")["account"], "personal")
+        self.assertEqual(q("busca en mi Drive el contrato de Pérez"), {"type": "drive", "query": "contrato Pérez", "account": None})
+        self.assertEqual(q("búscame el presupuesto en drive"), {"type": "drive", "query": "presupuesto", "account": None})
         self.assertIsNone(q("cuéntame algo"))
 
     def test_respuestas_fijas(self):
@@ -416,6 +418,12 @@ class GoogleTest(unittest.TestCase):
         self.assertEqual(mail_text([{"from": "Ana", "subject": "Contrato"}]), "You have one important unread email: from Ana, «Contrato».")
         self.assertEqual(drive_text([], "contrato"), "I couldn't find anything called “contrato” in your Drive.")
 
+    def test_dos_cuentas_se_marcan(self):
+        from kyro_voice.google import mail_text
+        mails = [{"from": "Ana", "subject": "Contrato", "account": "trabajo"}, {"from": "Mamá", "subject": "Cena", "account": "personal"}]
+        self.assertEqual(mail_text(mails), "You have 2 important unread emails: from Ana, «Contrato» (work); and from Mamá, «Cena» (personal).")
+        self.assertEqual(mail_text(mails[:1], "es"), "Tienes un correo importante sin leer: de Ana, «Contrato».")  # una sola cuenta: sin etiqueta
+
     def test_sin_app_lee_google_y_con_app_va_a_la_app(self):
         class FakeGoogle:
             def __init__(self):
@@ -424,11 +432,11 @@ class GoogleTest(unittest.TestCase):
             def connected(self):
                 return True
 
-            def events(self, start, days=1):
+            def events(self, start, days=1, account=None):
                 self.calls.append(("events", start, days))
                 return []
 
-            def drive_search(self, query, limit=3):
+            def drive_search(self, query, limit=3, account=None):
                 self.calls.append(("drive", query))
                 return [{"name": "Contrato Pérez.pdf", "modified": ""}]
 
