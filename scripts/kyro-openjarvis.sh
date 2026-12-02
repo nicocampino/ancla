@@ -18,7 +18,9 @@ CONFIG="$OJ_HOME/kyro.toml"
 KEYFILE="$OJ_HOME/kyro-api-key"
 MODEL="${KYRO_MODEL:-qwen3.5:2b}"
 PORT="${KYRO_PORT:-8000}"
-ORIGINS="https://nicocampino.github.io,http://localhost:4173,http://localhost:4174"
+# Direcciones desde las que KYRO puede hablar con OpenJarvis: la web publicada, Ancla en local (4173/4174)
+# y la KYRO nueva en React (5173 en desarrollo y 5174 en la versión compilada), con localhost y 127.0.0.1.
+ORIGINS="https://nicocampino.github.io,http://localhost:4173,http://localhost:4174,http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174"
 
 command -v jarvis >/dev/null || { echo "No encuentro OpenJarvis. Instálalo primero (ver README)."; exit 1; }
 command -v ollama >/dev/null || { echo "No encuentro Ollama. Instálalo primero (ver README)."; exit 1; }
