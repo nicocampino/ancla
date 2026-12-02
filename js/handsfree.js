@@ -17,6 +17,7 @@ import { findWake, interrupts, controlCommand, guessLanguage } from './lib/wake.
 import { plain } from './lib/parser.js';
 import { chromeTranslatorState, prepareChromeTranslator } from './translate.js';
 import { jarvisOn } from './jarvis.js';
+import { macLink, macLinkRaw, macRemoteOn, parsePairing, saveMacLink, forgetMacLink, checkMac } from './macremote.js';
 
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 export const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -484,6 +485,7 @@ export function handsfreeSettings(rerender) {
     !IOS && h('div', { class: 'block' },
       check('voiceEngine', 'Usar el motor de voz del Mac (OpenJarvis)', false),
       macStatus),
+    remoteSettings(),
     h('p', null, here),
     check('handsfree', 'Escuchar al abrir la app, sin tocar el micrófono'),
     check('wake', 'Tras 30 s en silencio, esperar a «Oye KYRO» (si no, deja de escuchar)'),
@@ -509,6 +511,54 @@ export function handsfreeSettings(rerender) {
         h('li', null, 'Solo escucha con KYRO abierta y a la vista: ninguna web puede escuchar en segundo plano ni con el teléfono bloqueado.'),
         h('li', null, 'Privacidad: mientras escucha, el audio lo procesa el dictado del sistema (Apple en iPhone, Google en Chrome), también mientras espera «Oye KYRO». La traducción la hace Chrome en tu ordenador u OpenJarvis en tu Mac; nada va a otros servicios.'),
         h('li', null, 'Conversación libre (preguntas que no son de la agenda): solo con OpenJarvis en marcha en tu Mac.'))));
+}
+
+// JARVIS del Mac desde este dispositivo (sobre todo el iPhone), a través de Tailscale.
+function remoteSettings() {
+  const status = h('p', { class: 'hint', 'aria-live': 'polite' });
+  const linked = () => !!macLink().url;
+  const describe = () => {
+    status.textContent = linked()
+      ? `Enlazado con ${macLink().url.replace(/^https:\/\//, '')}. ${macRemoteOn() ? 'La memoria, el resumen del día, tu correo, Drive, las búsquedas y la conversación los hace JARVIS en el Mac; la agenda, esta app.' : 'En pausa.'}`
+      : 'Para usar JARVIS (OpenJarvis en tu Mac) desde aquí: en el Mac ejecuta bash ~/m1/scripts/kyro-iphone.sh, que copia el enlace; luego pégalo aquí.';
+  };
+  const input = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'Pega aquí el enlace del Mac' });
+  const pair = button('Enlazar', async () => {
+    const parsed = parsePairing(input.value);
+    if (!parsed?.url) { status.textContent = 'Eso no parece el enlace del Mac. Cópialo otra vez con kyro-iphone.sh y pégalo entero.'; return; }
+    pair.disabled = true;
+    status.textContent = 'Probando la conexión con el Mac…';
+    try {
+      const ok = await checkMac(parsed);
+      saveMacLink(parsed);
+      input.value = '';
+      status.textContent = `✅ ${ok}`;
+      toggle.querySelector('input').checked = true;
+      sync();
+    } catch (error) {
+      status.textContent = `No se pudo enlazar: ${error.message}`;
+    } finally {
+      pair.disabled = false;
+    }
+  }, 'primary');
+  const test = button('Probar', async () => {
+    status.textContent = 'Probando…';
+    try { status.textContent = `✅ ${await checkMac()}`; } catch (error) { status.textContent = error.message; }
+  });
+  const toggle = h('label', { class: 'next-step' }, h('input', {
+    type: 'checkbox', checked: macRemoteOn(),
+    onchange: (e) => { saveMacLink({ ...macLinkRaw(), enabled: e.target.checked }); describe(); },
+  }), 'Usar JARVIS del Mac');
+  const forget = button('Olvidar el Mac', () => { forgetMacLink(); describe(); sync(); });
+  const sync = () => { for (const el of [test, toggle, forget]) el.hidden = !linked(); };
+  describe();
+  sync();
+  return h('div', { class: 'block' },
+    h('h3', null, 'JARVIS del Mac en este dispositivo'),
+    status,
+    h('div', { class: 'row' }, input, pair),
+    toggle,
+    h('div', { class: 'row' }, test, forget));
 }
 
 // Para pruebas desde la consola: estado actual.

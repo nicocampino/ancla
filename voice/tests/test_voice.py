@@ -603,3 +603,62 @@ class ProactiveTest(unittest.TestCase):
         p = Proactive(G(), clock=lambda: datetime(2026, 12, 2, 8, 30))
         self.assertEqual(p.briefing_text("en", "Good morning. Here's your day.", "Today you have one thing: Comprar pan."),
                          "Good morning. Here's your day. Nothing in your Google Calendar today. No important unread emails. Today you have one thing: Comprar pan.")
+
+
+class RemoteTest(unittest.TestCase):
+    """KYRO en el iPhone: qué contesta el Mac y qué se queda en la app; la clave es obligatoria."""
+
+    def test_route(self):
+        from datetime import datetime
+        from kyro_voice.remote import route
+
+        now = datetime(2026, 12, 2, 10, 0)
+        kind = lambda t: route(t, now)["kind"]  # noqa: E731
+        self.assertEqual(kind("recuérdame comprar pan mañana"), "local")
+        self.assertEqual(kind("qué tengo hoy"), "local")
+        self.assertEqual(kind("respóndeme en español"), "local")
+        self.assertEqual(kind("recuerda que mi perro se llama Toby"), "memory")
+        self.assertEqual(kind("buenos días"), "briefing")
+        self.assertEqual(kind("busca el tiempo en Madrid"), "research")
+        self.assertEqual(kind("¿tengo correos importantes?"), "google")
+        self.assertEqual(kind("cuéntame un chiste"), "chat")
+
+    def test_token_required(self):
+        import json
+        import tempfile
+        import urllib.error
+        import urllib.request
+        from pathlib import Path
+        from kyro_voice.remote import Remote, load_token, serve_remote
+
+        class E:
+            bus = Bus()
+            memory = None
+            proactive = None
+            google = None
+            search = None
+
+            class brain:  # noqa: N801
+                @staticmethod
+                def reply_stream(text, lang):
+                    yield "Hola desde el Mac."
+
+        with tempfile.TemporaryDirectory() as d:
+            token_file = Path(d) / "token"
+            token = load_token(token_file, create=True)
+            self.assertEqual(oct(token_file.stat().st_mode & 0o777), "0o600")
+            server = serve_remote(Remote(E()), 0, ["https://nicocampino.github.io"], token_file)
+            url = f"http://127.0.0.1:{server.server_address[1]}"
+
+            def ask(text, key):
+                req = urllib.request.Request(f"{url}/ask", data=json.dumps({"text": text, "lang": "es"}).encode(),
+                                             headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+                with urllib.request.urlopen(req, timeout=5) as res:
+                    return json.loads(res.read())
+
+            with self.assertRaises(urllib.error.HTTPError) as bad:
+                ask("hola", "mala")
+            self.assertEqual(bad.exception.code, 401)
+            self.assertEqual(ask("cuéntame algo", token), {"text": "Hola desde el Mac."})
+            self.assertEqual(ask("apunta comprar pan", token), {"local": True})
+            server.shutdown()

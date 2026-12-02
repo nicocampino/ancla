@@ -9,6 +9,7 @@ import { unstuck } from './views/today.js';
 import { editItem } from './views/editor.js';
 import { active, tokenValid, linked, fetchMail, syncAll, calendarEvents, reconnect } from './google.js';
 import { jarvisOn, rewriteWithJarvis, chatWithJarvis } from './jarvis.js';
+import { macRemoteOn, askMac } from './macremote.js';
 import { salute, cleanName } from './lib/greeting.js';
 import { controlCommand, guessLanguage } from './lib/wake.js';
 import { plain } from './lib/parser.js';
@@ -530,7 +531,13 @@ export function handle(text, forceId, opts = {}) {
     if (answerPending(clean)) return;
     const control = controlCommand(clean);
     if (control) { runControl(control); return; }
+    // JARVIS del Mac (desde el iPhone): primero decide el Mac; si es de la agenda, sigue aquí.
+    if (!capture && !opts.local && macRemoteOn()) { viaMac(clean, opts); return; }
   }
+  runLocal(clean, forceId, opts);
+}
+
+function runLocal(clean, forceId, opts = {}) {
   try {
     const result = understand(clean, forceId);
     if (result.type === 'unknown' && !forceId && jarvisOn()) { askJarvis(clean, result, opts); return; }
@@ -539,6 +546,30 @@ export function handle(text, forceId, opts = {}) {
     console.error(error);
     reply(t('Algo falló al entender eso. Prueba a decirlo de otra forma.', 'Something went wrong understanding that. Try saying it another way.'));
   }
+}
+
+// Pregunta al Mac. Lo de la agenda (o si el Mac no está) lo hace esta app con sus reglas.
+function viaMac(clean, opts) {
+  setStatus('Preguntando a JARVIS en tu Mac…');
+  emit('thinking', true);
+  const done = () => { setStatus(''); emit('thinking', false); };
+  askMac(clean, replyLang()).then((answer) => {
+    done();
+    if (answer?.local || !answer?.text) { runLocal(clean, undefined, opts); return; }
+    const sites = (Array.isArray(answer.sources) ? answer.sources : []).map((s) => String(s?.site || '')).filter(Boolean);
+    let text = String(answer.text);
+    if (answer.briefing) {
+      // El resumen del Mac trae Google; tus tareas de hoy están en esta app.
+      const today = understand(replyLang() === 'en' ? 'what do I have today' : 'qué tengo hoy');
+      if (today?.reply && today.type !== 'unknown') text = `${text} ${today.reply}`;
+    }
+    reply(text, null, { from: 'jarvis', ...(sites.length ? { sources: sites } : {}) });
+  }).catch((error) => {
+    done();
+    console.warn('KYRO: el Mac no contestó', error);
+    add('bot', t(`(Sin JARVIS del Mac: ${error.message})`, `(Mac JARVIS unavailable: ${error.message})`));
+    runLocal(clean, undefined, opts);
+  });
 }
 
 const CHANGES = ['create', 'update', 'done'];

@@ -75,6 +75,19 @@ Las respuestas son fijas (no pasan por el modelo). Apuntar, mover o borrar sigue
 
 Hecho en KYRO con lo que ya funciona (los datos reales de Google, las respuestas fijas y la voz de macOS) en vez de `jarvis digest`, que resume con el modelo (con el 2B se inventaría cosas) y lee con voces de pago en la nube.
 
+## JARVIS en el iPhone
+
+La app de KYRO en el iPhone le pregunta al Mac lo que solo sabe hacer JARVIS: memoria, «buenos días»,
+correo de las dos cuentas, Drive, «busca…» y conversación con OpenJarvis. La agenda la sigue haciendo
+la app; la voz, el iPhone (una frase por toque: Apple no deja escuchar en segundo plano).
+
+- El motor abre `127.0.0.1:47816` (`remote.py`), siempre con clave (`~/.openjarvis/kyro-remote-token`, 600).
+- Desde fuera solo se llega por HTTPS con Tailscale (`tailscale serve`), únicamente desde tus dispositivos.
+- `bash scripts/kyro-iphone.sh` lo prepara y copia el enlace con la clave (sin enseñarla) para pegarlo
+  en la app: Más → Asistente de voz → «JARVIS del Mac en este dispositivo». `nueva-clave` la cambia;
+  `cerrar` deja de abrirlo.
+- Si el Mac no contesta, la app sigue funcionando sola y lo dice.
+
 ## Ajustes (`~/.openjarvis/kyro-voice.toml`, opcional)
 
 ```toml
