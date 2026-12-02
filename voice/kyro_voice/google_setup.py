@@ -57,13 +57,14 @@ def _status() -> int:
     return 0
 
 
-def _disconnect() -> int:
+def _disconnect(quiet: bool = False) -> int:
     from openjarvis.connectors import oauth
 
     for filename in oauth.OAUTH_PROVIDERS["google"].credential_files:
         oauth.delete_tokens(str(oauth._CONNECTORS_DIR / filename))  # noqa: SLF001
-    print("Desconectado: se han borrado los tokens de Google de este Mac.")
-    print("Para quitar también el acceso en tu cuenta: https://myaccount.google.com/permissions")
+    if not quiet:
+        print("Desconectado: se han borrado de este Mac los tokens de Google y el cliente guardado.")
+        print("Para quitar también el acceso en tu cuenta: https://myaccount.google.com/permissions")
     return 0
 
 
@@ -88,7 +89,18 @@ def _connect() -> int:
     oauth.OAUTH_PROVIDERS["google"] = dataclasses.replace(provider, scopes=READ_ONLY_SCOPES)
     print("\nSe abre el navegador para que inicies sesión en Google y aceptes el acceso de SOLO LECTURA.")
     print("Como la app está en modo de prueba, Google avisará de que no está verificada: es la tuya.")
-    tokens = oauth.run_connector_oauth("gcalendar", client_id, client_secret)
+    try:
+        tokens = oauth.run_connector_oauth("gcalendar", client_id, client_secret)
+    except Exception as exc:  # noqa: BLE001
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        if status in (400, 401):
+            # Google aceptó tu permiso pero rechazó el par ID/secreto: se olvida para volver a pedirlo.
+            _disconnect(quiet=True)
+            print("\nGoogle ha rechazado el secreto: no corresponde a ese ID de cliente.")
+            print("Abre el cliente «KYRO mac» en Google Cloud → «Secretos de cliente» → «Añadir secreto»,")
+            print("copia el secreto nuevo (empieza por GOCSPX-) y vuelve a ejecutar: bash ~/m1/scripts/kyro-google.sh")
+            return 1
+        raise
     granted = set((tokens.get("scope") or "").split())
     writes = [s for s in granted if s.endswith(("/auth/calendar", "/auth/gmail.modify", "/auth/drive"))]
     if writes:
