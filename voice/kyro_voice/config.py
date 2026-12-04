@@ -26,6 +26,7 @@ class VoiceConfig:
     input_device: str = ""  # vacío = micrófono por defecto
     events_port: int = 47815
     remote_port: int = 47816  # la app del iPhone (con clave; desde fuera, solo por Tailscale). 0 = apagado
+    weather_place: str = ""  # tu ciudad para el tiempo (vacío = la aproximada de tu conexión)
     briefing_time: str = "08:30"  # resumen de la mañana en voz alta (hasta las 12:00 si el Mac dormía)
     reminder_minutes: int = 10  # notificación del Mac antes de cada cita con hora (0 = sin avisos)
     quiet_start: str = "22:00"  # horas de silencio: no habla por su cuenta

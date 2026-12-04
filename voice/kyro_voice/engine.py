@@ -26,6 +26,7 @@ from .audio import Utterance
 from .brain import clean, split_sentences
 from .events import Bus, now_ms
 from .wake import _norm as normalize
+from .knowledge import clock_answer, knowledge_question, weather_request
 from .google import drive_text, events_text, mail_text, next_text, read_question
 from .wake import briefing_request, control_command, find_wake, interrupts, is_agenda_request, memory_command, rejoin, research_command
 
@@ -94,6 +95,7 @@ class Engine:
                  memory=None, on_settings: Callable[[dict], None] = lambda settings: None, bridge=None, search=None,
                  google=None):
         self.stt, self.brain, self.speaker, self.bus = stt, brain, speaker, bus
+        self.weather = None  # el tiempo (knowledge.Weather, con Open-Meteo)
         self.search = search  # búsqueda en internet (research.py, con la herramienta de OpenJarvis)
         self.google = google  # tu Google en solo lectura, con los conectores de OpenJarvis (google.py)
         self.proactive = None  # resumen de la mañana y avisos (proactive.py)
@@ -266,6 +268,12 @@ class Engine:
         question = read_question(text, datetime.now()) if self.google is not None else None
         if question and question["type"] == "drive":
             return self.via_google(question, text)  # «busca en mi Drive…» (antes que buscar en internet)
+        weather = weather_request(text) if self.weather is not None else None
+        if weather:
+            return self.via_fact(text, lambda lang: self.weather(weather["place"], weather["day"], lang))
+        clock = clock_answer(text, datetime.now(), self.reply_lang)
+        if clock:
+            return self.via_fact(text, lambda lang: clock_answer(text, datetime.now(), lang))
         query = research_command(text) if self.search is not None else None
         if query:
             return self.via_research(query, text)
@@ -284,6 +292,9 @@ class Engine:
             self.phase = "attentive"
             self._publish(heard=text, heard_en=None)
             return self.say(TEXTS["agenda"][self.reply_lang])
+        doubt = knowledge_question(text) if self.search is not None else None
+        if doubt:  # dudas de conocimiento: se buscan (el modelo pequeño se inventa los datos)
+            return self.via_research(doubt, text, auto=True)
         if self.responding:  # hablas mientras piensa: la nueva frase sustituye a la anterior
             self.speaker.stop()
         self.turn += 1
@@ -338,7 +349,35 @@ class Engine:
             except Exception as exc:  # la traducción es un extra: si falla, no pasa nada
                 log.info("Sin traducción: %s", exc)
 
-    def via_research(self, query: str, text: str) -> None:
+    def via_fact(self, text: str, answer) -> None:
+        """Respuestas que no pasan por el modelo (el tiempo, la hora): se buscan aparte y se dicen."""
+        if self.responding:
+            self.speaker.stop()
+        self.turn += 1
+        turn = self.turn
+        log.info("Tú (dato): %s", text)
+        self.phase = "attentive"
+        self.cancelled = False
+        self.responding = True
+        self._publish(heard=text, heard_en=None, reply="", sources=None, turn=turn)
+
+        def work():
+            reply = ""
+            try:
+                reply = answer(self.reply_lang) or ""
+                if reply and not (self.cancelled or turn != self.turn):
+                    self.speaker.say(reply)
+                log.info("KYRO (dato): %s", reply)
+            finally:
+                if turn == self.turn:
+                    self.responding = False
+                    self._publish(reply=reply)
+                    if not self.speaker.busy() and self.phase != "paused":
+                        self.attend()
+
+        threading.Thread(target=work, name="kyro-dato", daemon=True).start()
+
+    def via_research(self, query: str, text: str, auto: bool = False) -> None:
         """«Busca…»: avisa, busca con OpenJarvis y resume en voz solo lo encontrado, con sus fuentes."""
         if self.responding:
             self.speaker.stop()
@@ -350,9 +389,9 @@ class Engine:
         self.responding = True
         self._publish(heard=text, heard_en=None, reply="", sources=None, turn=turn)
         self.speaker.say(TEXTS["searching"][self.reply_lang])  # la búsqueda y el resumen tardan unos segundos
-        threading.Thread(target=self._research_worker, args=(query, text, turn), name="kyro-busqueda", daemon=True).start()
+        threading.Thread(target=self._research_worker, args=(query, text, turn, auto), name="kyro-busqueda", daemon=True).start()
 
-    def _research_worker(self, query: str, text: str, turn: int) -> None:
+    def _research_worker(self, query: str, text: str, turn: int, auto: bool = False) -> None:
         started = time.monotonic()
         stale = lambda: self.cancelled or turn != self.turn  # noqa: E731
         full = ""
@@ -361,13 +400,18 @@ class Engine:
             log.info("Búsqueda (%.1f s): %d fuentes %s", time.monotonic() - started, len(found), [s["site"] for s in found])
             if stale():
                 return
-            if not results:
+            if not results and not auto:
                 full = TEXTS["no_results"][self.reply_lang]
                 self.speaker.say(full)
             else:
-                self._publish(sources=found)
+                # Sin resultados en una duda que no pediste buscar: contesta el modelo con lo que sabe.
+                if results:
+                    self._publish(sources=found)
+                    stream = self.brain.research_stream(query, results, self.reply_lang, cancelled=stale)
+                else:
+                    stream = self.brain.reply_stream(text, self.reply_lang, cancelled=stale)
                 buffer = ""
-                for chunk in self.brain.research_stream(query, results, self.reply_lang, cancelled=stale):
+                for chunk in stream:
                     buffer += chunk
                     full += chunk
                     ready, buffer = split_sentences(buffer)

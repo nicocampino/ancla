@@ -27,6 +27,7 @@ from .memory import Memory
 from .google import GoogleReader
 from .proactive import Proactive, parse_hhmm
 from .remote import Remote, serve_remote
+from .knowledge import Weather
 from .research import WebSearch
 from .speaker import Speaker, voices
 from .stt import Transcriber
@@ -85,6 +86,7 @@ def main(argv: list[str] | None = None) -> int:
     bridge = Bridge(bus)
     engine.bridge = bridge
     engine.search = WebSearch()
+    engine.weather = Weather(cfg.weather_place)
     engine.google = GoogleReader(cfg.google_main_account)  # solo lectura; si no está conectado, no se usa
     engine.proactive = Proactive(
         engine.google, briefing_at=parse_hhmm(cfg.briefing_time, dtime(8, 30)), reminder_minutes=cfg.reminder_minutes,

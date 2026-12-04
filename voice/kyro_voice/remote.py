@@ -32,6 +32,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from .brain import clean
+from .knowledge import clock_answer, knowledge_question, weather_request
 from .google import drive_text, mail_text, next_text, read_question
 from .wake import briefing_request, control_command, is_agenda_request, memory_command, rejoin, research_command
 
@@ -66,6 +67,11 @@ def route(text: str, now: datetime, *, google: bool = True) -> dict:
         return {"kind": "memory", "command": memory_command(text)}
     if briefing_request(text):
         return {"kind": "briefing"}
+    weather = weather_request(text)
+    if weather:
+        return {"kind": "weather", **weather}
+    if clock_answer(text, now):
+        return {"kind": "clock"}
     question = read_question(text, now) if google else None
     if question and question["type"] in ("drive", "mail"):
         return {"kind": "google", "question": question}  # el Mac ve las dos cuentas
@@ -76,6 +82,9 @@ def route(text: str, now: datetime, *, google: bool = True) -> dict:
         return {"kind": "local"}  # «¿qué es lo siguiente?»: tus tareas están en la app
     if is_agenda_request(text):
         return {"kind": "local"}
+    doubt = knowledge_question(text)
+    if doubt:  # dudas de conocimiento: se buscan en internet (el modelo pequeño se inventa los datos)
+        return {"kind": "research", "query": doubt, "auto": True}
     return {"kind": "chat"}
 
 
@@ -146,6 +155,12 @@ class Remote:
                 return {"local": True}
             # Sin tareas: las añade la app del iPhone (son suyas).
             return {"text": e.proactive.briefing_text(lang, salute_for(datetime.now(), lang)), "briefing": True}
+        if kind == "weather":
+            if getattr(e, "weather", None) is None:
+                return {"local": True}
+            return {"text": e.weather(r["place"], r["day"], lang)}
+        if kind == "clock":
+            return {"text": clock_answer(text, datetime.now(), lang)}
         if kind == "google":
             q = r["question"]
             try:
@@ -165,8 +180,11 @@ class Remote:
                     if e.search is None:
                         return {"text": TEXTS["no_results"][lang]}
                     results, found = e.search(r["query"])
-                    if not results:
+                    if not results and r.get("auto"):
+                        kind = "chat"  # sin resultados: contesta el modelo con lo que sabe
+                    elif not results:
                         return {"text": TEXTS["no_results"][lang]}
+                if kind == "research":
                     reply = clean("".join(e.brain.research_stream(r["query"], results, lang)))
                     return {"text": reply or TEXTS["no_results"][lang], "sources": found}
                 reply = clean("".join(e.brain.reply_stream(text, lang)))

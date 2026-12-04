@@ -619,7 +619,8 @@ class RemoteTest(unittest.TestCase):
         self.assertEqual(kind("respóndeme en español"), "local")
         self.assertEqual(kind("recuerda que mi perro se llama Toby"), "memory")
         self.assertEqual(kind("buenos días"), "briefing")
-        self.assertEqual(kind("busca el tiempo en Madrid"), "research")
+        self.assertEqual(kind("busca el tiempo en Madrid"), "weather")
+        self.assertEqual(kind("busca la historia de Roma"), "research")
         self.assertEqual(kind("¿tengo correos importantes?"), "google")
         self.assertEqual(kind("cuéntame un chiste"), "chat")
 
@@ -671,3 +672,40 @@ class SynthTest(unittest.TestCase):
         sound = synth("Hola, soy KYRO.", "Mónica")
         self.assertTrue(sound.startswith("data:audio/wav;base64,"))
         self.assertGreater(len(sound), 1000)
+
+
+class KnowledgeTest(unittest.TestCase):
+    def test_que_cuenta_como_tiempo_hora_o_duda(self):
+        from datetime import datetime
+        from kyro_voice.knowledge import clock_answer, knowledge_question, weather_request
+        self.assertEqual(weather_request("¿Qué temperatura hace?"), {"place": None, "day": "today"})
+        self.assertEqual(weather_request("qué tiempo hace en Madrid"), {"place": "Madrid", "day": "today"})
+        self.assertEqual(weather_request("¿va a llover mañana?")["day"], "tomorrow")
+        self.assertIsNone(weather_request("qué tengo hoy"))
+        self.assertTrue(knowledge_question("¿Quién escribió Cien años de soledad?"))
+        self.assertTrue(knowledge_question("dime cuánto mide la torre Eiffel"))
+        self.assertIsNone(knowledge_question("cómo estás"))
+        self.assertIsNone(knowledge_question("qué me recomiendas"))
+        now = datetime(2026, 12, 4, 15, 30)
+        self.assertEqual(clock_answer("¿Qué hora es?", now, "es"), "Son las 15:30.")
+        self.assertEqual(clock_answer("qué día es hoy", now, "es"), "Hoy es viernes, 4 de diciembre de 2026.")
+        self.assertIsNone(clock_answer("qué hora es la reunión", now, "es"))
+
+    def test_respuesta_del_tiempo(self):
+        from kyro_voice.knowledge import weather_text
+        data = {"current": {"temperature_2m": 15.6, "apparent_temperature": 12.9, "weather_code": 2},
+                "daily": {"temperature_2m_max": [17.2, 14], "temperature_2m_min": [9.8, 8], "precipitation_probability_max": [20, 60], "weather_code": [2, 61]}}
+        self.assertEqual(weather_text(data, "Barcelona", "today", "es"),
+                         "Ahora en Barcelona hace 16 grados, parcialmente nublado, con sensación de 13. Hoy, máxima de 17 y mínima de 10, y un 20 % de probabilidad de lluvia.")
+        self.assertIn("60 %", weather_text(data, "Barcelona", "tomorrow", "es"))
+
+    def test_rutas_del_iphone(self):
+        from datetime import datetime
+        from kyro_voice.remote import route
+        now = datetime(2026, 12, 4, 10)
+        self.assertEqual(route("qué temperatura hace", now)["kind"], "weather")
+        self.assertEqual(route("qué hora es", now)["kind"], "clock")
+        r = route("¿Quién pintó la Gioconda?", now)
+        self.assertEqual((r["kind"], r.get("auto")), ("research", True))
+        self.assertEqual(route("qué tengo hoy", now)["kind"], "local")
+        self.assertEqual(route("cómo estás", now)["kind"], "chat")
