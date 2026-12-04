@@ -60,7 +60,7 @@ async function call(path, body, current = link) {
 }
 
 /** {text, sources?, briefing?} o {local: true} si es de la agenda (lo hace esta app). */
-export const askMac = (text, lang) => call('/ask', { text, lang });
+export const askMac = (text, lang, audio = false) => call('/ask', { text, lang, audio });
 
 /** Comprueba el enlace (guardado o recién pegado). */
 export async function checkMac(candidate) {

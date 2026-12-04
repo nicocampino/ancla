@@ -17,11 +17,14 @@ solo lectura), búsquedas en internet y conversación con OpenJarvis. No habla e
 
 from __future__ import annotations
 
+import base64
 import hmac
 import json
 import logging
 import os
 import secrets
+import subprocess
+import tempfile
 import threading
 import time
 from datetime import datetime
@@ -76,6 +79,26 @@ def route(text: str, now: datetime, *, google: bool = True) -> dict:
     return {"kind": "chat"}
 
 
+VOICES = {"es": "Mónica"}  # inglés: la voz del motor (Samantha)
+
+
+def synth(text: str, voice: str, rate: int = 185) -> str:
+    """La respuesta en audio (AAC) con la voz de macOS, como «data:» para la app. '' si no se pudo.
+
+    En el iPhone, Safari a veces no deja hablar a la web (o lo hace sin volumen después de escuchar);
+    un audio normal sí suena, también con el iPhone en silencio.
+    """
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            aiff, m4a = Path(d) / "r.aiff", Path(d) / "r.m4a"
+            subprocess.run(["say", "-v", voice, "-r", str(rate), "-o", str(aiff), text[:1500]], check=True, timeout=30, capture_output=True)
+            subprocess.run(["afconvert", "-f", "m4af", "-d", "aac", "-b", "48000", str(aiff), str(m4a)], check=True, timeout=30, capture_output=True)
+            return "data:audio/mp4;base64," + base64.b64encode(m4a.read_bytes()).decode()
+    except (OSError, subprocess.SubprocessError) as exc:
+        log.info("Sin audio para el iPhone: %s", exc)
+        return ""
+
+
 class Remote:
     """Contesta sin hablar: la voz la pone el iPhone."""
 
@@ -83,7 +106,18 @@ class Remote:
         self.engine = engine
         self._lock = threading.Lock()  # el modelo pequeño atiende de una en una
 
-    def answer(self, text: str, lang: str = "en") -> dict:
+    def answer(self, text: str, lang: str = "en", audio: bool = False) -> dict:
+        """La respuesta; con `audio`, también en voz (AAC) para que la reproduzca el iPhone."""
+        out = self._answer(text, lang)
+        if audio and out.get("text"):
+            speaker = getattr(self.engine, "speaker", None)
+            voice = VOICES.get(lang) or getattr(speaker, "voice", "Samantha")
+            sound = synth(out["text"], voice, getattr(speaker, "rate", 185))
+            if sound:
+                out["audio"] = sound
+        return out
+
+    def _answer(self, text: str, lang: str = "en") -> dict:
         from .engine import TEXTS, recall_text, salute_for  # evita la importación circular
 
         lang = "es" if lang == "es" else "en"
@@ -212,7 +246,8 @@ def serve_remote(remote: Remote, port: int, origins: list[str], token_file: Path
                 return self._json(400, {"error": "petición no válida"})
             if not text:
                 return self._json(400, {"error": "sin texto"})
-            return self._json(200, remote.answer(text, str(body.get("lang", "en"))))
+            lang = "es" if body.get("lang") == "es" else "en"
+            return self._json(200, remote.answer(text, lang, audio=body.get("audio") is True))
 
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.daemon_threads = True

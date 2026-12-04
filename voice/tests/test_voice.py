@@ -662,3 +662,12 @@ class RemoteTest(unittest.TestCase):
             self.assertEqual(ask("cuéntame algo", token), {"text": "Hola desde el Mac."})
             self.assertEqual(ask("apunta comprar pan", token), {"local": True})
             server.shutdown()
+
+
+class SynthTest(unittest.TestCase):
+    def test_audio_for_iphone(self):
+        from kyro_voice.remote import synth
+
+        sound = synth("Hola, soy KYRO.", "Mónica")
+        self.assertTrue(sound.startswith("data:audio/mp4;base64,"))
+        self.assertGreater(len(sound), 1000)

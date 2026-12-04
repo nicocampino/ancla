@@ -139,11 +139,40 @@ export const voiceBlocked = () => !!blocked;
 
 const setSpeaking = (on) => { if (speaking !== on) { speaking = on; emit('speaking', on); } };
 
+// Respuestas de JARVIS del Mac en audio (voz de macOS): en iPhone suenan aunque Safari no deje hablar
+// a la web, y también con el iPhone en silencio. Un solo elemento: tras sonar una vez con un toque,
+// Safari le deja sonar solo.
+let replyAudio = null;
+const audioEl = () => (replyAudio ||= Object.assign(new Audio(), { preload: 'auto' }));
+// 0,1 s de silencio (WAV): para desbloquear el elemento con un toque sin que se oiga nada.
+const SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+
 /** Corta lo que esté diciendo. */
 export function stopSpeaking() {
   speakGen += 1;
   try { speechSynthesis.cancel(); } catch { /* nada */ }
+  try { replyAudio?.pause(); } catch { /* nada */ }
   setSpeaking(false);
+}
+
+/** Reproduce la respuesta del Mac. Si Safari no deja, queda pendiente para el siguiente toque. */
+export function playReply(src, text) {
+  if (!state.settings.voiceReplies) return false;
+  try { speechSynthesis.cancel(); } catch { /* nada */ }
+  const el = audioEl();
+  const gen = ++speakGen;
+  const mine = () => gen === speakGen;
+  el.onplaying = () => { if (!mine()) return; if (blocked) { blocked = null; emit('blocked', false); } setSpeaking(true); };
+  el.onended = () => { if (mine()) setSpeaking(false); };
+  el.onerror = () => { if (mine()) { setSpeaking(false); speak(text); } }; // sin audio: la voz del navegador
+  el.src = src;
+  diag.spokeAt = Date.now();
+  el.play().catch((error) => {
+    if (!mine()) return;
+    setSpeaking(false);
+    if (error?.name === 'NotAllowedError') { blocked = { text, audio: src }; emit('blocked', true); } else speak(text);
+  });
+  return true;
 }
 
 export function speak(text, force = false, lang = replyLang()) {
@@ -179,16 +208,20 @@ export function speak(text, force = false, lang = replyLang()) {
 /** Dice lo que quedó bloqueado. Llamar desde un toque que no sea el micrófono. */
 export function replayBlocked() {
   if (!blocked) return false;
-  const { text, lang } = blocked;
+  const { text, lang, audio } = blocked;
   blocked = null;
   emit('blocked', false);
-  speak(text, true, lang);
+  if (audio) playReply(audio, text); else speak(text, true, lang);
   return true;
 }
 
 // En iPhone la primera frase hablada tiene que salir de un toque.
 // Nunca se hace en el toque del micrófono: reproducir audio justo antes impide escuchar.
 export function unlockSpeech() {
+  try {
+    const el = audioEl();
+    if (!el.src) { el.src = SILENCE; el.play().catch(() => {}); }
+  } catch { /* nada */ }
   try {
     const silent = new SpeechSynthesisUtterance(' ');
     silent.volume = 0;
@@ -198,6 +231,7 @@ export function unlockSpeech() {
 
 const quietAudio = () => {
   try { if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel(); } catch { /* nada */ }
+  try { replyAudio?.pause(); } catch { /* nada */ }
   pauseAudio();
 };
 
@@ -310,7 +344,8 @@ function runAction(m, i) {
 }
 
 function add(who, text, actions, extra = {}) {
-  const message = { who, text, actions, at: Date.now(), ...extra };
+  const { audio, ...rest } = extra; // el audio no se guarda en la conversación (pesa)
+  const message = { who, text, actions, at: Date.now(), ...rest };
   messages.push(message);
   if (messages.length > 30) messages.splice(0, messages.length - 30);
   renderLog();
@@ -322,7 +357,7 @@ function reply(text, actions, extra) {
   add('bot', text, actions, extra);
   // Orden que llegó del motor de voz del Mac: la respuesta la dice él, no el navegador.
   if (capture) { capture({ text, ask: extra?.ask || null }); return; }
-  speak(text);
+  if (extra?.audio) playReply(extra.audio, text); else speak(text);
 }
 
 // ---------- Órdenes del motor de voz del Mac (voice/kyro_voice) ----------
@@ -553,7 +588,7 @@ function viaMac(clean, opts) {
   setStatus('Preguntando a JARVIS en tu Mac…');
   emit('thinking', true);
   const done = () => { setStatus(''); emit('thinking', false); };
-  askMac(clean, replyLang()).then((answer) => {
+  askMac(clean, replyLang(), true).then((answer) => {
     done();
     if (answer?.local || !answer?.text) { runLocal(clean, undefined, opts); return; }
     const sites = (Array.isArray(answer.sources) ? answer.sources : []).map((s) => String(s?.site || '')).filter(Boolean);
@@ -563,7 +598,9 @@ function viaMac(clean, opts) {
       const today = understand(replyLang() === 'en' ? 'what do I have today' : 'qué tengo hoy');
       if (today?.reply && today.type !== 'unknown') text = `${text} ${today.reply}`;
     }
-    reply(text, null, { from: 'jarvis', ...(sites.length ? { sources: sites } : {}) });
+    // Con lo que añade la app (tareas de hoy), el audio del Mac ya no coincide: entonces habla el navegador.
+    const audio = typeof answer.audio === 'string' && answer.audio.startsWith('data:audio/') && text === String(answer.text) ? answer.audio : '';
+    reply(text, null, { from: 'jarvis', ...(sites.length ? { sources: sites } : {}), ...(audio ? { audio } : {}) });
   }).catch((error) => {
     done();
     console.warn('KYRO: el Mac no contestó', error);
