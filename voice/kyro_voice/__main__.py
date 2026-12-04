@@ -27,6 +27,7 @@ from .memory import Memory
 from .google import GoogleReader
 from .proactive import Proactive, parse_hhmm
 from .remote import Remote, serve_remote
+from .telegram import start_telegram
 from .knowledge import Weather
 from .research import WebSearch
 from .speaker import Speaker, voices
@@ -101,12 +102,15 @@ def main(argv: list[str] | None = None) -> int:
     except OSError as exc:
         log.error("No puedo abrir el puerto %s (%s). ¿Ya hay otro motor de voz en marcha?", cfg.events_port, exc)
         return 1
+    remote = Remote(engine)  # iPhone y Telegram comparten el turno del modelo
     if cfg.remote_port:
         try:
-            serve_remote(Remote(engine), cfg.remote_port, cfg.allowed_origins)
+            serve_remote(remote, cfg.remote_port, cfg.allowed_origins)
             log.info("App del iPhone: http://127.0.0.1:%s (con clave)", cfg.remote_port)
         except OSError as exc:
             log.warning("No pude abrir el puerto del iPhone %s: %s", cfg.remote_port, exc)
+
+    start_telegram(remote)  # solo si existe ~/.openjarvis/kyro-telegram-token (scripts/kyro-telegram.sh)
 
     log.info("Cargando Whisper (%s para esperar, %s para órdenes)…", cfg.wake_model, cfg.command_model)
     stt.load()

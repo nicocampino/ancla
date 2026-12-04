@@ -116,3 +116,16 @@ attentive_seconds = 30
 cd voice && ~/.openjarvis/.venv/bin/python -m unittest discover -s tests
 ~/.openjarvis/.venv/bin/python -m kyro_voice --no-speak --file frase.wav   # WAV de 16 kHz en vez del micrófono
 ```
+
+## KYRO por Telegram
+
+Un bot tuyo que guarda notas en la memoria de KYRO (en este Mac) y contesta como JARVIS: el tiempo,
+la hora, dudas (busca en internet), Google y charla. También entiende notas de voz (Whisper del Mac).
+
+1. En Telegram, @BotFather → `/newbot`. Copia en el Mac la clave que te da (o el mensaje entero).
+2. `bash scripts/kyro-telegram.sh` (o `… pegar` para pegarla sin portapapeles). Guarda la clave en
+   `~/.openjarvis/kyro-telegram-token` (600) y da un enlace de un solo uso (30 min): ábrelo y pulsa «Iniciar».
+3. Solo contesta al usuario enlazado. `… enlazar` crea otro enlace; `… quitar` lo borra todo.
+
+En el bot: `/nota …` o «recuerda que…» → memoria; «¿qué sabes de mí?»; cualquier pregunta.
+Los mensajes a un bot no van cifrados de extremo a extremo.

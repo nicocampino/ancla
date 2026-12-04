@@ -709,3 +709,65 @@ class KnowledgeTest(unittest.TestCase):
         self.assertEqual((r["kind"], r.get("auto")), ("research", True))
         self.assertEqual(route("qué tengo hoy", now)["kind"], "local")
         self.assertEqual(route("cómo estás", now)["kind"], "chat")
+
+
+class TelegramTest(unittest.TestCase):
+    def make(self):
+        import tempfile, time
+        from pathlib import Path
+        from kyro_voice.telegram import TelegramBot, code_hash, save_state
+        self.dir = tempfile.TemporaryDirectory()
+        state = Path(self.dir.name) / "tg.json"
+        save_state({"pair_hash": code_hash("codigo-secreto-123"), "pair_until": time.time() + 600}, state)
+
+        class FakeMemory:
+            def __init__(self): self.items = []
+            def add(self, t): self.items.append(t); return True
+
+        class FakeRemote:
+            def __init__(self):
+                self.engine = type("E", (), {"memory": FakeMemory()})()
+                self.asked = []
+            def answer(self, text, lang="en", audio=False):
+                self.asked.append(text)
+                return {"local": True} if "tengo hoy" in text else {"text": "16 grados", "sources": [{"site": "x.com", "url": "https://x.com"}]}
+
+        remote = FakeRemote()
+        bot = TelegramBot(remote, "123456:" + "a" * 35, state_file=state)
+        bot.sent = []
+        bot.send = lambda chat, text: bot.sent.append((chat, text))
+        bot._api = lambda *a, **k: {}
+        return bot, remote
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def msg(self, user, text, kind="private"):
+        return {"message": {"chat": {"id": user, "type": kind}, "from": {"id": user}, "text": text}}
+
+    def test_solo_contesta_a_quien_se_enlaza(self):
+        bot, remote = self.make()
+        bot.handle(self.msg(7, "hola"))
+        bot.handle(self.msg(7, "/start codigo-equivocado"))
+        self.assertEqual(bot.sent, [])
+        bot.handle(self.msg(8, "/start codigo-secreto-123"))
+        self.assertEqual(bot.state["user_id"], 8)
+        bot.handle(self.msg(9, "/start codigo-secreto-123"))  # de un solo uso
+        self.assertEqual(bot.state["user_id"], 8)
+        bot.handle(self.msg(8, "hola", kind="group"))
+        self.assertEqual(len(bot.sent), 1)
+
+    def test_notas_preguntas_y_agenda(self):
+        bot, remote = self.make()
+        bot.state["user_id"] = 8
+        bot.handle(self.msg(8, "/nota el portal es el 4B"))
+        self.assertEqual(remote.engine.memory.items, ["el portal es el 4B"])
+        bot.handle(self.msg(8, "nota: comprar pilas"))
+        self.assertEqual(remote.engine.memory.items[-1], "comprar pilas")
+        bot.handle(self.msg(8, "¿Qué temperatura hace?"))
+        self.assertIn("16 grados", bot.sent[-1][1])
+        self.assertIn("x.com", bot.sent[-1][1])
+        bot.handle(self.msg(8, "qué tengo hoy"))
+        self.assertIn("app de KYRO", bot.sent[-1][1])
+        bot.handle(self.msg(8, "respóndeme en inglés"))
+        self.assertEqual(bot.state["lang"], "en")
