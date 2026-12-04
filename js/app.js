@@ -16,7 +16,7 @@ import { startHandsfree, micButton } from './handsfree.js';
 import { consumeRedirect, startGoogle, onGoogleChange } from './google.js';
 import { renderGoogle, renderMail } from './views/google.js';
 import { renderJarvis } from './views/jarvis.js';
-import { takePairingFromHash, checkMac, saveMacLink } from './macremote.js';
+import { takePairingFromHash, checkMac, saveMacLink, macLink } from './macremote.js';
 
 // Si volvemos de iniciar sesión en Google, se recoge el acceso antes de pintar nada.
 const googleReturn = consumeRedirect();
@@ -137,7 +137,12 @@ document.addEventListener('keydown', unlockOnce, true);
 render();
 checkAlarms();
 startHandsfree();
-if (macPairing) {
+// Solo con tu confirmación: un enlace preparado por otro mandaría tus frases a su servidor.
+const pairHost = macPairing?.url.replace(/^https:\/\//, '');
+const current = macLink().url.replace(/^https:\/\//, '');
+if (macPairing && !window.confirm(`¿Enlazar KYRO con JARVIS en «${pairHost}»?\n\nTodo lo que le digas a KYRO que no sea de la agenda irá a ese ordenador. Acepta solo si es TU Mac (el enlace salió de kyro-iphone.sh).${current && current !== pairHost ? `\n\nSustituirá el enlace actual con «${current}».` : ''}`)) {
+  toast('No se ha enlazado nada.');
+} else if (macPairing) {
   toast('Enlazando con JARVIS del Mac…');
   checkMac(macPairing)
     .then((ok) => { saveMacLink(macPairing); toast(`✅ ${ok}`); render(); })

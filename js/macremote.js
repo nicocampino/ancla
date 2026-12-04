@@ -4,6 +4,7 @@
 // La agenda sigue en esta app. El enlace y la clave se quedan en este dispositivo (no van a la copia de Drive).
 
 const KEY = 'kyro.mac';
+const HOST = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\.net(?::\d{1,5})?$/i;
 const TIMEOUT = 90000; // buscar en internet y resumir con el modelo pequeño puede tardar
 
 let link = (() => {
@@ -22,7 +23,8 @@ export const macRemoteOn =() => link.enabled && !!link.url && !!link.token;
 /** El texto que copia `scripts/kyro-iphone.sh`: «kyro-mac https://tu-mac.ts.net#clave». */
 export function parsePairing(text) {
   const m = String(text || '').trim().match(/(https:\/\/[^\s#]+)#([A-Za-z0-9_-]{20,})/);
-  return m ? normalize({ url: m[1], token: m[2] }) : null;
+  // Solo direcciones de Tailscale (*.ts.net): es donde kyro-iphone.sh abre el Mac.
+  return m && HOST.test(m[1].replace(/^https:\/\//, '')) ? normalize({ url: m[1], token: m[2] }) : null;
 }
 
 export function saveMacLink(next) {
@@ -68,7 +70,6 @@ export async function checkMac(candidate) {
 
 // Enlace por QR: el QR abre KYRO con «#enlazar=<tu-mac>.ts.net:8443,<clave>». La parte tras «#» no sale
 // del dispositivo (no llega a ningún servidor) y se borra de la dirección nada más leerla.
-const HOST = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\.net(?::\d{1,5})?$/i;
 export function takePairingFromHash() {
   const m = location.hash.match(/^#enlazar=([^,]+),([A-Za-z0-9_-]{20,})$/);
   if (!m) return null;
