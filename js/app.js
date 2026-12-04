@@ -16,9 +16,11 @@ import { startHandsfree, micButton } from './handsfree.js';
 import { consumeRedirect, startGoogle, onGoogleChange } from './google.js';
 import { renderGoogle, renderMail } from './views/google.js';
 import { renderJarvis } from './views/jarvis.js';
+import { takePairingFromHash, checkMac, saveMacLink } from './macremote.js';
 
 // Si volvemos de iniciar sesión en Google, se recoge el acceso antes de pintar nada.
 const googleReturn = consumeRedirect();
+const macPairing = takePairingFromHash(); // QR de kyro-iphone.sh: enlaza con JARVIS del Mac
 
 const ROUTES = {
   hoy: renderToday, agenda: renderAgenda, rutinas: renderRoutines, enfoque: renderFocus, mas: renderMore,
@@ -135,6 +137,12 @@ document.addEventListener('keydown', unlockOnce, true);
 render();
 checkAlarms();
 startHandsfree();
+if (macPairing) {
+  toast('Enlazando con JARVIS del Mac…');
+  checkMac(macPairing)
+    .then((ok) => { saveMacLink(macPairing); toast(`✅ ${ok}`); render(); })
+    .catch((error) => toast(`No se pudo enlazar con el Mac: ${error.message}`));
+}
 if (googleReturn && !googleReturn.silent) {
   toast(googleReturn.ok ? '✅ Google conectado. Sincronizando…'
     : googleReturn.error === 'access_denied' ? 'No se dio permiso. Puedes intentarlo otra vez cuando quieras.'

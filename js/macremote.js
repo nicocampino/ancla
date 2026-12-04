@@ -65,3 +65,13 @@ export async function checkMac(candidate) {
   const r = await call('/ping', null, candidate ? normalize(candidate) : link);
   return r.openjarvis ? 'Conectado con JARVIS en tu Mac. OpenJarvis está listo.' : 'Conectado con el Mac, pero OpenJarvis no responde allí ahora.';
 }
+
+// Enlace por QR: el QR abre KYRO con «#enlazar=<tu-mac>.ts.net:8443,<clave>». La parte tras «#» no sale
+// del dispositivo (no llega a ningún servidor) y se borra de la dirección nada más leerla.
+const HOST = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\.net(?::\d{1,5})?$/i;
+export function takePairingFromHash() {
+  const m = location.hash.match(/^#enlazar=([^,]+),([A-Za-z0-9_-]{20,})$/);
+  if (!m) return null;
+  history.replaceState(null, '', `${location.pathname}${location.search}#/asistente`);
+  return HOST.test(m[1]) ? normalize({ url: `https://${m[1]}`, token: m[2] }) : null;
+}
