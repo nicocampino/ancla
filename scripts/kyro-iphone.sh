@@ -14,6 +14,7 @@ HTTPS=8443    # puerto HTTPS en Tailscale
 ACTION="${1:-enlazar}"
 
 TS="$(command -v tailscale || true)"
+[[ -z "$TS" && -x /usr/local/bin/tailscale ]] && TS=/usr/local/bin/tailscale
 [[ -z "$TS" && -x /Applications/Tailscale.app/Contents/MacOS/Tailscale ]] && TS=/Applications/Tailscale.app/Contents/MacOS/Tailscale
 if [[ -z "$TS" ]]; then
   cat <<'EOF'
