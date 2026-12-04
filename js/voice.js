@@ -156,8 +156,8 @@ export function stopSpeaking() {
 }
 
 /** Reproduce la respuesta del Mac. Si Safari no deja, queda pendiente para el siguiente toque. */
-export function playReply(src, text) {
-  if (!state.settings.voiceReplies) return false;
+export function playReply(src, text, force = false) {
+  if (!state.settings.voiceReplies && !force) return false;
   try { speechSynthesis.cancel(); } catch { /* nada */ }
   const el = audioEl();
   const gen = ++speakGen;
@@ -167,10 +167,16 @@ export function playReply(src, text) {
   el.onerror = () => { if (mine()) { setSpeaking(false); speak(text); } }; // sin audio: la voz del navegador
   el.src = src;
   diag.spokeAt = Date.now();
+  // Ocupado desde ya: si no, el manos libres del iPhone vuelve a abrir el micrófono antes de que empiece
+  // a sonar, y iOS corta el audio.
+  setSpeaking(true);
   el.play().catch((error) => {
     if (!mine()) return;
     setSpeaking(false);
-    if (error?.name === 'NotAllowedError') { blocked = { text, audio: src }; emit('blocked', true); } else speak(text);
+    diag.lastError = `audio: ${error?.name || error}`;
+    if (error?.name === 'NotAllowedError') { blocked = { text, audio: src }; emit('blocked', true); return; }
+    add('bot', `(No pude reproducir el audio: ${error?.name || error})`);
+    speak(text);
   });
   return true;
 }
@@ -589,8 +595,7 @@ function viaMac(clean, opts) {
   emit('thinking', true);
   const done = () => { setStatus(''); emit('thinking', false); };
   askMac(clean, replyLang(), true).then((answer) => {
-    done();
-    if (answer?.local || !answer?.text) { runLocal(clean, undefined, opts); return; }
+    if (answer?.local || !answer?.text) { done(); runLocal(clean, undefined, opts); return; }
     const sites = (Array.isArray(answer.sources) ? answer.sources : []).map((s) => String(s?.site || '')).filter(Boolean);
     let text = String(answer.text);
     if (answer.briefing) {
@@ -600,7 +605,10 @@ function viaMac(clean, opts) {
     }
     // Con lo que añade la app (tareas de hoy), el audio del Mac ya no coincide: entonces habla el navegador.
     const audio = typeof answer.audio === 'string' && answer.audio.startsWith('data:audio/') && text === String(answer.text) ? answer.audio : '';
-    reply(text, null, { from: 'jarvis', ...(sites.length ? { sources: sites } : {}), ...(audio ? { audio } : {}) });
+    // «Oír otra vez»: un toque siempre deja sonar el audio (sirve también para saber si el problema es el volumen).
+    const again = audio ? [{ label: t('🔊 Oír otra vez', '🔊 Play again'), keep: true, fn: () => playReply(audio, text, true) }] : null;
+    reply(text, again, { from: 'jarvis', ...(sites.length ? { sources: sites } : {}), ...(audio ? { audio } : {}) });
+    done(); // después de empezar a hablar: así no se vuelve a escuchar encima de la respuesta
   }).catch((error) => {
     done();
     console.warn('KYRO: el Mac no contestó', error);

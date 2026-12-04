@@ -83,17 +83,18 @@ VOICES = {"es": "Mónica"}  # inglés: la voz del motor (Samantha)
 
 
 def synth(text: str, voice: str, rate: int = 185) -> str:
-    """La respuesta en audio (AAC) con la voz de macOS, como «data:» para la app. '' si no se pudo.
+    """La respuesta en audio (WAV) con la voz de macOS, como «data:» para la app. '' si no se pudo.
 
     En el iPhone, Safari a veces no deja hablar a la web (o lo hace sin volumen después de escuchar);
     un audio normal sí suena, también con el iPhone en silencio.
     """
     try:
         with tempfile.TemporaryDirectory() as d:
-            aiff, m4a = Path(d) / "r.aiff", Path(d) / "r.m4a"
+            aiff, wav = Path(d) / "r.aiff", Path(d) / "r.wav"
             subprocess.run(["say", "-v", voice, "-r", str(rate), "-o", str(aiff), text[:1500]], check=True, timeout=30, capture_output=True)
-            subprocess.run(["afconvert", "-f", "m4af", "-d", "aac", "-b", "48000", str(aiff), str(m4a)], check=True, timeout=30, capture_output=True)
-            return "data:audio/mp4;base64," + base64.b64encode(m4a.read_bytes()).decode()
+            # WAV (16 kHz, mono): lo reproduce cualquier navegador; AAC no está en todos.
+            subprocess.run(["afconvert", "-f", "WAVE", "-d", "LEI16@16000", "-c", "1", str(aiff), str(wav)], check=True, timeout=30, capture_output=True)
+            return "data:audio/wav;base64," + base64.b64encode(wav.read_bytes()).decode()
     except (OSError, subprocess.SubprocessError) as exc:
         log.info("Sin audio para el iPhone: %s", exc)
         return ""

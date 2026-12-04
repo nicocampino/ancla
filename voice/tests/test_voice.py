@@ -669,5 +669,5 @@ class SynthTest(unittest.TestCase):
         from kyro_voice.remote import synth
 
         sound = synth("Hola, soy KYRO.", "Mónica")
-        self.assertTrue(sound.startswith("data:audio/mp4;base64,"))
+        self.assertTrue(sound.startswith("data:audio/wav;base64,"))
         self.assertGreater(len(sound), 1000)
