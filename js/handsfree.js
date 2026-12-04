@@ -332,7 +332,7 @@ function draw() {
   const phase = speakingNow() ? 'speaking' : hf.thinking ? 'thinking' : hf.phase;
   dock.root.dataset.phase = phase;
   dock.root.dataset.mic = hf.rec ? 'on' : 'off';
-  const status = voiceBlocked() ? 'Toca aquí para oír la respuesta' : (hf.note && !['speaking', 'thinking'].includes(phase) ? hf.note : LABELS[phase]);
+  const status = voiceBlocked() ? '🔊 Toca la burbuja para oír la respuesta' : (hf.note && !['speaking', 'thinking'].includes(phase) ? hf.note : LABELS[phase]);
   dock.status.textContent = status;
   dock.mic.textContent = hf.rec ? 'Micrófono abierto' : 'Micrófono cerrado';
   dock.orb.setAttribute('aria-label', phase === 'speaking' ? 'Cortar a KYRO' : hf.want ? 'Pausar la escucha' : 'Hablar con KYRO');
@@ -358,6 +358,9 @@ function draw() {
 
 function orbTap() {
   if (mac.on) { macOrbTap(); return; }
+  // Safari no dejó decir la respuesta (en iPhone hace falta un toque la primera vez): este toque la dice
+  // y deja la voz desbloqueada; las siguientes respuestas ya suenan solas.
+  if (voiceBlocked()) { replayBlocked(); return; }
   if (voiceBusy()) { stopSpeaking(); if (hf.want) { attentive(); ensureListening(); } else wake(true); return; }
   if (hf.want) { pause('off'); return; }
   wake(true);
